@@ -74,7 +74,7 @@ def main() -> None:
     epochs_run = model.fit_trainer.current_epoch
 
     # One mini-user per target: history before the target, request time = target's timestamp.
-        inter, context = build_mini_inputs(seq, targets, hist_len=args.chunk_len)
+    inter, context = build_mini_inputs(seq, targets, hist_len=args.chunk_len)
     # Sample mode: the model only knows the sampled users' tracks. Drop history events it
     # cannot see, and targets whose history is then empty (a no-op on the full data).
     inter = inter[inter[Columns.Item].isin(set(train[Columns.Item]))]
