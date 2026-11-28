@@ -74,7 +74,17 @@ def main() -> None:
     epochs_run = model.fit_trainer.current_epoch
 
     # One mini-user per target: history before the target, request time = target's timestamp.
-    inter, context = build_mini_inputs(seq, targets, hist_len=args.chunk_len)
+        inter, context = build_mini_inputs(seq, targets, hist_len=args.chunk_len)
+    # Sample mode: the model only knows the sampled users' tracks. Drop history events it
+    # cannot see, and targets whose history is then empty (a no-op on the full data).
+    inter = inter[inter[Columns.Item].isin(set(train[Columns.Item]))]
+    alive = np.isin(context[Columns.User].to_numpy(), inter[Columns.User].unique())
+    if not alive.all():
+        remap = np.cumsum(alive) - 1
+        inter = inter.assign(**{Columns.User: remap[inter[Columns.User].to_numpy()]})
+        context = context[alive].reset_index(drop=True)
+        context[Columns.User] = np.arange(len(context))
+        targets = targets[alive]
     mini = Dataset.construct(inter)
     reco = model.recommend(users=context[Columns.User].to_numpy(), dataset=mini, k=10,
                            filter_viewed=False,
