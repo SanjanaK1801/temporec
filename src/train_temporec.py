@@ -3,7 +3,8 @@
 Builds on TR-07 without changing it: the data, test targets, chunking, early stopping and result
 columns are those of train_lastfm.py, and the starting point is its `temporec` (HSTU with the
 artist as an item feature). The defaults match TR-07's runs (epoch cap 40, patience 10, the same
-62,733 test listens), so the rows go into the same results/lastfm.csv. The ablation ladder:
+62,733 test listens), and the rows have TR-07's columns plus TR-08's own. They go to their own file,
+results/lastfm_temporec.csv, so TR-07's results/lastfm.csv is never touched. The ablation ladder:
 
     python src/train_lastfm.py --model hstu --seed 0                        # TR-07
     python src/train_lastfm.py --model temporec --seed 0                    # TR-07: + artist
@@ -15,8 +16,9 @@ Scoring goes through next_track.evaluate (temporec.score_next): RecTools' recomm
 train_lastfm.py uses, ranks with a plain dot product and would drop the gate's per-listener bonus.
 For models without the gate both give the same top 10s (see next_track.py). Times are UTC.
 
---window-negatives is experimental: without a correction for the non-uniform sampling it pushes the
-gate towards 0 (debug run on 10% of users), so the ladder leaves it off.
+--window-negatives is experimental and off in the ladder. On 10% of users for 6 epochs, 16 window
+negatives with the sampling correction lowered the gate (0.06 against 0.40 without them) and HR@10
+on replays (0.172 against 0.190), with no change on new tracks (0.062).
 """
 import argparse
 import time
@@ -48,7 +50,7 @@ def main() -> None:
     p.add_argument("--repeat-gate", action="store_true", help="repeat-or-explore gate")
     p.add_argument("--gate-window", type=int, default=50, help="recent plays the gate looks at (20 on a laptop)")
     p.add_argument("--window-negatives", type=int, default=0, help="experimental, see the module docstring")
-    p.add_argument("--results", default="results/lastfm.csv")
+    p.add_argument("--results", default="results/lastfm_temporec.csv")
     args = p.parse_args()
     seed_everything(args.seed, workers=True)
 
