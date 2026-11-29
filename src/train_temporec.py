@@ -109,7 +109,8 @@ def main() -> None:
         backbone = model.lightning_model.torch_model
         row.update({"gate_window": args.gate_window, "window_negatives": args.window_negatives,
                     "gate_replay": res["replay_gate"], "gate_new": res["new_gate"],
-                    "gate_decay": float(backbone.decay), "gate_scale": float(backbone.log_scale.exp())})
+                    "gate_decay": backbone.decay.detach().item(),
+                    "gate_scale": backbone.log_scale.exp().detach().item()})
     print(row)
     save_result(args.results, row)
 
