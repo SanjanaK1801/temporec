@@ -27,6 +27,13 @@ Window negatives: with uniform negatives over ~500K tracks, a negative is almost
 listener's recent plays, so the bonus only ever helps the true track and the gate never learns to
 switch off before a new track. WindowNegativeSampler draws some negatives from the listener's own
 recent plays (never the true next track), so boosting a recent track can also be wrong in training.
+Those tracks are then drawn far more often than uniform sampling would draw them, which on its own
+teaches the model that recent plays are usually wrong (a first debug run pushed the gate to 0). So
+the training logits get the standard correction for sampled softmax with a non-uniform sampler:
+each candidate's logit is lowered by the log of its expected number of draws,
+    (n_uniform + n_window * share of window slots that fall back to uniform) / n_items
+        + n_window * (times the track is in the window) / window,
+without the window term for the true next track, which the sampler never draws from the window.
 """
 import math
 import typing as tp
@@ -90,12 +97,17 @@ class TempoRecBackbone(TransformerTorchBackbone):
         time_embeddings: bool = True,
         repeat_gate: bool = True,
         gate_window: int = 50,
+        window_negatives: int = 0,
+        n_negatives: int = 0,
+        logits_t: float = 1.0,
         **kwargs: tp.Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.time_embeddings = time_embeddings
         self.repeat_gate = repeat_gate
         self.gate_window = gate_window
+        # sampling correction for WindowNegativeSampler; logits_t: the lightning module divides by it later
+        self.window_negatives, self.n_negatives, self.logits_t = window_negatives, n_negatives, logits_t
         if time_embeddings:
             self.input_time = nn.Linear(4, n_factors)
             self.target_time = nn.Linear(4, n_factors)
@@ -163,6 +175,25 @@ class TempoRecBackbone(TransformerTorchBackbone):
             activation = activation + (candidates == win_items[..., j : j + 1]) * weights[..., j : j + 1]
         return self.gate_value(states) * self.log_scale.exp() * torch.log1p(activation)
 
+    def log_expected_draws(self, batch: tp.Dict[str, torch.Tensor], candidates: torch.Tensor, n_items: int):
+        """log of each candidate's expected number of draws by WindowNegativeSampler: [batch, L, n_candidates].
+
+        candidates[..., 0] is the true next track (RecTools puts it first)."""
+        x = batch["x"]
+        window = min(self.gate_window, x.shape[1])
+        win_items = nn.functional.pad(x, (window - 1, 0)).unfold(1, window, 1)  # [batch, L, W]
+        positive = candidates[..., :1]
+        in_window = torch.zeros((x.shape[0], x.shape[1], candidates.shape[-1]), device=x.device)
+        fallback = torch.zeros((x.shape[0], x.shape[1], 1), device=x.device)
+        for j in range(window):
+            slot = win_items[..., j : j + 1]
+            in_window = in_window + ((candidates == slot) & (slot != 0))
+            fallback = fallback + ((slot == 0) | (slot == positive))
+        in_window[..., 0] = 0  # the sampler never draws the true next track from the window
+        n_window = min(self.window_negatives, self.n_negatives)
+        uniform = (self.n_negatives - n_window + n_window * fallback / window) / n_items
+        return torch.log(uniform + n_window * in_window / window)
+
     def forward(
         self, batch: tp.Dict[str, torch.Tensor], candidate_item_ids: tp.Optional[torch.Tensor] = None
     ) -> torch.Tensor:
@@ -173,6 +204,9 @@ class TempoRecBackbone(TransformerTorchBackbone):
             if candidate_item_ids is None:
                 raise ValueError("the repeat-or-explore gate needs a sampled loss (sampled_softmax, bce or gbce)")
             logits = logits + self.repeat_bonus(batch, candidate_item_ids, session_embs)
+        if self.window_negatives and candidate_item_ids is not None:
+            n_items = item_embs.shape[0] - 1  # minus padding, the HSTU models' one extra token
+            logits = logits - self.logits_t * self.log_expected_draws(batch, candidate_item_ids, n_items)
         return logits
 
     def score_next(

@@ -138,12 +138,15 @@ def build_model(name: str, trainer_func, use_item_features: bool = False, time_e
     HSTU models, so the ablation ladder (HSTU, + artist, + time embeddings, + gate) is built from flags.
     gate_window is how many recent plays the gate looks at: 50 on an A100, 20 on a laptop.
     window_negatives is how many of the n_negatives come from those recent plays (temporec.py), so
-    the gate also learns when boosting a recent track is wrong; 0 keeps all negatives uniform.
+    the gate also learns when boosting a recent track is wrong; 0 keeps all negatives uniform. It
+    needs repeat_gate, whose backbone corrects the training logits for the non-uniform sampling.
     """
     if name not in TRANSFORMERS:
         raise ValueError(f"unknown model {name}")
     if (time_embeddings or repeat_gate or window_negatives) and name in ("sasrec", "bert4rec"):
         raise ValueError("time embeddings, the repeat gate and window negatives are built on HSTU")
+    if window_negatives and not repeat_gate:
+        raise ValueError("window negatives need the repeat gate")
     cfg = {**BASE_CONFIG, **overrides, "get_trainer_func": trainer_func}
     time_attention = cfg.pop("relative_time_attention", True)
     cfg["item_net_block_types"] = (
@@ -159,7 +162,9 @@ def build_model(name: str, trainer_func, use_item_features: bool = False, time_e
     if time_embeddings or repeat_gate:
         cfg["backbone_type"] = TempoRecBackbone
         cfg["backbone_kwargs"] = {"n_factors": cfg["n_factors"], "time_embeddings": time_embeddings,
-                                  "repeat_gate": repeat_gate, "gate_window": gate_window}
+                                  "repeat_gate": repeat_gate, "gate_window": gate_window,
+                                  "window_negatives": window_negatives, "n_negatives": cfg["n_negatives"],
+                                  "logits_t": cfg["lightning_module_kwargs"]["logits_t"]}
         # batches need unix_ts even when time-aware attention is switched off for an ablation
         cfg["data_preparator_kwargs"] = {**(cfg.get("data_preparator_kwargs") or {}), "add_unix_ts": True}
     if window_negatives:

@@ -53,11 +53,12 @@ def listens(n_users=30, n_events=24, n_items=20, seed=0):
     return pd.DataFrame(rows, columns=["user_id", "item_id", "weight", "datetime"])
 
 
-def fit(tmp_path, time_embeddings, repeat_gate, epochs=2):
+def fit(tmp_path, time_embeddings, repeat_gate, epochs=2, window_negatives=0):
     trainer_func = make_trainer_func(str(tmp_path), f"t{int(time_embeddings)}g{int(repeat_gate)}", max_epochs=epochs,
                                      patience=10, accelerator="cpu", filter_viewed=False)
     model = build_model("hstu", trainer_func, time_embeddings=time_embeddings, repeat_gate=repeat_gate,
-                        gate_window=5, n_factors=8, session_max_len=10, n_negatives=6, batch_size=16)
+                        gate_window=5, window_negatives=window_negatives, n_factors=8, session_max_len=10,
+                        n_negatives=6, batch_size=16)
     model.fit(Dataset.construct(listens()))
     return model
 
@@ -157,3 +158,26 @@ def test_build_model_with_window_negatives(tmp_path):
     assert model.negative_sampler_kwargs == {"window": 7, "n_window": 3}
     with pytest.raises(ValueError):
         build_model("sasrec", trainer_func, window_negatives=3)
+    with pytest.raises(ValueError):
+        build_model("hstu", trainer_func, window_negatives=3)  # the correction lives in the gate's backbone
+
+
+def test_training_works_with_window_negatives(tmp_path):
+    model = fit(tmp_path, True, True, window_negatives=3)
+    backbone = model.lightning_model.torch_model
+    assert (backbone.window_negatives, backbone.n_negatives, backbone.logits_t) == (3, 6, 0.05)
+    log = pd.read_csv(next(tmp_path.glob("*/version_*/metrics.csv")))
+    assert np.isfinite(log["train_loss"].dropna()).all()
+
+
+def test_expected_draws_by_hand(full_backbone):
+    # window of 4 at the last position: padding, 5, 6, 5; 10 negatives, 4 of them from the window
+    full_backbone.window_negatives, full_backbone.n_negatives = 4, 10
+    try:
+        batch = {"x": torch.tensor([[0, 5, 6, 5]])}
+        candidates = torch.tensor([[[7, 5, 6, 9]]])  # 7 is the true next track
+        got = full_backbone.log_expected_draws(batch, candidates, n_items=100)[0, -1].exp()
+    finally:
+        full_backbone.window_negatives, full_backbone.n_negatives = 0, 0
+    uniform = (10 - 4 + 4 * 1 / 4) / 100  # 6 uniform draws, plus the 1 window slot in 4 that is padding
+    assert torch.allclose(got, torch.tensor([uniform, uniform + 4 * 2 / 4, uniform + 4 * 1 / 4, uniform]))
