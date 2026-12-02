@@ -141,6 +141,7 @@ Interim results are **preliminary**: one training seed per model.
 
 ```text
 docs/        proposal and reports
+demo/        live demo app (Streamlit)
 jobs/        Slurm scripts for the Zaratan cluster
 scripts/     Slurm scripts for the data exploration and cleaning runs on Zaratan
 src/         all code (run from the repo root: python src/<script>.py)
@@ -185,7 +186,47 @@ for s in 0 1 2; do for m in sasrec bert4rec hstu hstu_large temporec; do python 
 for s in 0 1 2; do python src/train_movielens.py --model hstu --no-time-attention --seed $s; done
 ```
 
-Last.fm training (TR-07) and the results tables and figures (TR-09) add their commands here.
+Last.fm 1K training and the TR-20 analyses:
+
+```bash
+# Last.fm 1K
+for m in popular recent sasrec hstu temporec; do sbatch jobs/train.sbatch src/train_lastfm.py --model $m --seed 0; done
+
+# repeat analyses: tuned frequency-and-recency baseline, then accuracy and the gate by listener replay rate
+python src/freq_recency.py
+python src/repeat_analysis.py --hstu <hstu best.ckpt> --temporec <temporec best.ckpt>
+# learned repeat-or-explore switch on top of HSTU with each listener's full history (one HSTU seed per run)
+python src/repeat_switch.py --checkpoint <hstu best.ckpt> --out results/repeat_switch/hstu_s0
+# the same switch as a neural network trained on the next-track loss (GPU; HSTU frozen, or --finetune-hstu)
+sbatch jobs/switch_net.sbatch 0
+# time of day in each listener's local time (zones from the profile countries)
+python src/local_time.py
+python src/plot_repeat.py   # slide figures into figures/
+```
+
+The results tables and figures (TR-09) add their commands here.
+
+## Live demo
+
+`demo/app.py` shows the next-track recommendations of HSTU and TempoRec v2 (HSTU re-ranked by the
+learned repeat-or-explore switch over the listener's whole history) side by side with the
+recently-played baseline, for three kinds of listener: a Last.fm username (its last 200 scrobbles,
+fetched live and matched to the 2005-2009 catalog), a new listener who picks a few artists, or a
+Last.fm 1K test listener (with all of their earlier listens, as in the evaluation), where the actual
+next track from the data is shown, marked in each list, with each method's rank of it. For a
+username, "Check against my real plays" hides each of the latest matched plays in turn and ranks it
+from the plays before it. Sidebar controls set the request time (UTC) and scale TempoRec v2's repeat
+bonuses. Usernames and scrobbles are never stored.
+
+```bash
+mkdir -p demo/checkpoints/hstu
+cp logs/lightning/<hstu run>/version_*/checkpoints/best.ckpt demo/checkpoints/hstu/
+cp results/repeat_switch/hstu_s0/switch.json demo/checkpoints/hstu/   # TempoRec v2, for the HSTU seed copied above
+LASTFM_API_KEY=<key> streamlit run demo/app.py
+```
+
+A Last.fm API key is free at [last.fm/api/account/create](https://www.last.fm/api/account/create);
+without one, the other two modes still work. Checkpoints are never committed.
 
 ## References
 
