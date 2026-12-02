@@ -1,10 +1,12 @@
-"""Live demo: what will a listener play next? (TR-10)
+"""Live demo: what will a listener play next? (TR-13)
 
     LASTFM_API_KEY=<your key> streamlit run demo/app.py
 
 Models: every demo/checkpoints/<name>/best.ckpt (copy a run's
 logs/lightning/<run>/version_*/checkpoints/best.ckpt there; a name containing "temporec" is shown as
-TempoRec, one containing "hstu" as HSTU). Data: data/processed_v2/lastfm, or the folder in LASTFM_DATA.
+TempoRec v1, one containing "hstu" as HSTU). A switch.json next to an HSTU checkpoint (copy
+results/repeat_switch/hstu_s<seed>/switch.json for that seed) adds TempoRec v2.
+Data: data/processed_v2/lastfm, or the folder in LASTFM_DATA.
 """
 import os
 from datetime import datetime, timezone
@@ -30,13 +32,21 @@ def get_catalog():
 
 @st.cache_resource(show_spinner="Loading models (about 2 minutes on the first launch)...")
 def get_models():
-    return {name: dc.load_model(name, path) for name, path in dc.find_models(CHECKPOINTS).items()}
+    return dc.load_models(CHECKPOINTS)
 
 
 @st.cache_data(show_spinner=False)
-def dataset_listeners():
-    test = pd.read_parquet(f"{DATA}/test.parquet", columns=["user_id", "item_id", "datetime"])
-    return test.sort_values(["user_id", "datetime"], kind="stable")
+def dataset_users():
+    return sorted(pd.read_parquet(f"{DATA}/test.parquet", columns=["user_id"])["user_id"].unique())
+
+
+@st.cache_data(show_spinner="Loading this listener's history...")
+def dataset_history(user):
+    """All of one listener's listens (train, validation, test) in time order, with a test flag."""
+    parts = [pd.read_parquet(f"{DATA}/{split}.parquet", columns=["user_id", "item_id", "datetime"],
+                             filters=[("user_id", "==", user)]).assign(test=split == "test")
+             for split in ("train", "val", "test")]
+    return pd.concat(parts).sort_values("datetime", kind="stable").reset_index(drop=True)
 
 
 @st.cache_data(show_spinner="Fetching recent scrobbles from Last.fm...", ttl=120)
@@ -45,7 +55,9 @@ def lastfm_history(username, api_key):
 
 
 def display_name(name):
-    return "TempoRec" if "temporec" in name else ("HSTU" if "hstu" in name else name)
+    if name.endswith("+switch"):
+        return "TempoRec v2"
+    return "TempoRec v1" if "temporec" in name else ("HSTU" if "hstu" in name else name)
 
 
 def fmt_rank(r):
@@ -88,8 +100,8 @@ with st.sidebar:
     weekday = st.selectbox("Day of week", WEEKDAYS, index=4, disabled=use_now, key="weekday")
     st.header("TempoRec")
     repeat_weight = st.slider("Familiar ← → new", 0.0, 2.0, 1.0, 0.25, key="repeat_weight",
-                              help="Scales TempoRec's repeat bonus: 0 = no bonus for recent plays, "
-                                   "1 = the trained model, 2 = twice the bonus.")
+                              help="Scales TempoRec's repeat bonuses (v1's gate, v2's switched bonuses): "
+                                   "0 = no bonus for past plays, 1 = as trained, 2 = twice the bonus.")
     repeat_weight = 2.0 - repeat_weight  # slider runs from familiar (left) to new (right)
 
 request_ts = dc.utc_request_time() if use_now else dc.utc_request_time(hour, WEEKDAYS.index(weekday))
@@ -130,23 +142,23 @@ elif mode == "New listener: pick artists":
     if artists:
         history = dc.history_from_artists(artists, catalog, request_ts)
 else:
-    listeners = dataset_listeners()
-    users = sorted(listeners["user_id"].unique())
-    user = st.selectbox("Listener from Last.fm 1K (test period, 2009)", users, key="dataset_user")
-    rows = listeners[listeners["user_id"] == user]
-    if len(rows) < 2:
+    user = st.selectbox("Listener from Last.fm 1K (test period, 2009)", dataset_users(), key="dataset_user")
+    full = dataset_history(user)
+    test_pos = full.index[full["test"]].to_numpy()
+    if len(test_pos) < 2:
         st.info("This listener has too few test listens; pick another.")
         st.stop()
-    position = st.slider("Recommend after this many of their test listens", 1, len(rows) - 1,
-                         min(50, len(rows) - 1), key="position")
-    h = rows.iloc[max(0, position - dc.MAX_LEN):position]
+    position = st.slider("Recommend after this many of their test listens", 1, len(test_pos) - 1,
+                         min(50, len(test_pos) - 1), key="position")
+    target = test_pos[position]
+    h = full.iloc[:target]  # every earlier listen, as in the evaluation; models read the last 200
     history = pd.DataFrame({"key": h["item_id"].values, "unix_ts": (h["datetime"].astype("int64") // 10**9).values,
                             "in_catalog": True})
-    nxt = rows.iloc[position]["item_id"]
+    nxt = full.iloc[target]["item_id"]
     st.write(f"Actual next track: **{catalog.title(nxt)}** · {catalog.artist.get(nxt, '')}")
     if use_now:  # for a dataset listener, "now" is the moment of that listen
-        request_ts = int(rows.iloc[position]["datetime"].value // 10**9)
-    ranks = [f"**{display_name(n)}** {fmt_rank(dc.rank_of(lm, history, request_ts, nxt, repeat_weight if lm.has_gate else 1.0))}"
+        request_ts = int(full.iloc[target]["datetime"].value // 10**9)
+    ranks = [f"**{display_name(n)}** {fmt_rank(dc.rank_of(lm, history, request_ts, nxt, repeat_weight if lm.tunable else 1.0))}"
              for n, lm in models.items()]
     ranks.append(f"**Recently played** {fmt_rank(dc.recently_played_rank(history, nxt))}")
     st.write("Rank of the actual next track: " + " · ".join(ranks))
@@ -171,10 +183,12 @@ with right:
     columns = st.columns(len(models) + 1)
     for col, (name, lm) in zip(columns, models.items()):
         recs, gate, n_known = dc.recommend(lm, history, request_ts,
-                                           repeat_weight=repeat_weight if lm.has_gate else 1.0)
+                                           repeat_weight=repeat_weight if lm.tunable else 1.0)
         with col:
             st.subheader(display_name(name))
             caption = f"{n_known} history tracks known to this model"
+            if lm.switch is not None:
+                caption += " · HSTU re-ranked by a repeat-or-explore switch over the whole history"
             if gate is not None:
                 caption += f" · gate {gate:.2f} (higher = favours replays)"
             st.caption(caption)

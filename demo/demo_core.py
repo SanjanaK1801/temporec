@@ -1,10 +1,13 @@
-"""Core of the live demo (demo/app.py): Last.fm scrobbles in, next-track recommendations out (TR-10).
+"""Core of the live demo (demo/app.py): Last.fm scrobbles in, next-track recommendations out (TR-13).
 
 A track is "artist - title" in lower case with spaces trimmed, the rule the data pipeline used, so
 live scrobbles match the Last.fm 1K catalog (2005-2009, tracks with at least 5 plays). Times are UTC,
 as in training. Models are loaded from their training checkpoints (src/load_checkpoint.py) and
-scored with temporec.score_next, the scoring used in the evaluation.
+scored with temporec.score_next, the scoring used in the evaluation. A model folder that also has a
+switch.json (written by src/repeat_switch.py) adds TempoRec v2: the same HSTU re-ranked by the
+learned repeat-or-explore switch over the listener's whole history.
 """
+import dataclasses
 import json
 import sys
 import urllib.error
@@ -19,6 +22,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from load_checkpoint import load_checkpoint  # noqa: E402
+from repeat_switch import history_features, standardize, switch_probs, switched_scores  # noqa: E402
 from temporec import score_next  # noqa: E402
 
 API_URL = "https://ws.audioscrobbler.com/2.0/"
@@ -119,6 +123,12 @@ class LoadedModel:
     n_skip: int
     has_gate: bool
     max_len: int = MAX_LEN      # the model's session_max_len
+    switch: dict = None         # switch.json for TempoRec v2, else None
+
+    @property
+    def tunable(self) -> bool:
+        """Whether the familiar/new slider applies (TempoRec's gate or v2's switch)."""
+        return self.has_gate or self.switch is not None
 
 
 def load_model(name: str, ckpt_path: str, device: str = "cpu") -> LoadedModel:
@@ -129,6 +139,22 @@ def load_model(name: str, ckpt_path: str, device: str = "cpu") -> LoadedModel:
                        external=np.asarray(id_map.external_ids, dtype=object),
                        n_skip=model.data_preparator.n_item_extra_tokens,
                        has_gate=bool(getattr(backbone, "repeat_gate", False)), max_len=model.session_max_len)
+
+
+def with_switch(lm: LoadedModel, switch_path) -> LoadedModel:
+    """The same model re-ranked by a fitted switch (TempoRec v2), sharing its weights."""
+    return dataclasses.replace(lm, name=lm.name + "+switch", switch=json.loads(Path(switch_path).read_text()))
+
+
+def load_models(models_dir, device: str = "cpu") -> dict:
+    """Every <models_dir>/<name>/best.ckpt, plus <name>+switch where a switch.json sits next to it."""
+    models = {}
+    for name, path in find_models(models_dir).items():
+        models[name] = load_model(name, path, device)
+        switch_path = Path(path).with_name("switch.json")
+        if switch_path.exists():
+            models[name + "+switch"] = with_switch(models[name], switch_path)
+    return models
 
 
 def make_batch(ids: np.ndarray, ts: np.ndarray, request_ts: int, device, max_len: int = MAX_LEN) -> dict:
@@ -165,7 +191,30 @@ def next_scores(lm: LoadedModel, history: pd.DataFrame, request_ts: int, repeat_
         scores = plain + repeat_weight * (scores - plain)
     scores = scores[0].float().clone()
     scores[: lm.n_skip] = float("-inf")
+    if lm.switch is not None and len(ids):
+        scores = apply_switch(lm, scores, ids, known["unix_ts"].to_numpy(dtype=np.int64), int(request_ts), repeat_weight)
     return scores, (None if gate is None else float(gate[0])), len(known)
+
+
+def apply_switch(lm: LoadedModel, scores, ids: np.ndarray, ts: np.ndarray, request_ts: int, repeat_weight: float = 1.0):
+    """TempoRec v2 for one listener, as src/repeat_switch.py scores it: z-scored model scores plus the
+    window and full-history bonuses, each scaled by (2p - 1) of its switch (and by repeat_weight)."""
+    sw = lm.switch
+    replay = pd.Series(ids).duplicated().to_numpy()
+    f = history_features(np.append(ids, 0), np.append(ts, request_ts), np.append(replay, False), 0, len(ids),
+                         sw["max_len"])
+    p_window, p_ever = (torch.as_tensor(p).reshape(1, 1) for p in switch_probs(sw, np.asarray([f], np.float32)))
+    z = standardize(scores[None])
+    in_window = torch.zeros_like(z, dtype=torch.bool)
+    in_window[0, torch.as_tensor(ids[-sw["max_len"]:])] = True
+    in_window[0, 0] = False
+    u, inv = np.unique(ids, return_inverse=True)
+    decayed = np.bincount(inv, weights=np.exp(-(request_ts - ts).astype(np.float64) / sw["tau_s"]), minlength=len(u))
+    strength = torch.zeros_like(z)
+    strength[0, torch.as_tensor(u)] = torch.as_tensor(np.log1p(decayed), dtype=torch.float32)
+    out = switched_scores(z, in_window, strength, p_window, p_ever, repeat_weight * sw["l_win"],
+                          repeat_weight * sw["l_hist"])
+    return out[0]
 
 
 def recommend(lm: LoadedModel, history: pd.DataFrame, request_ts: int, k: int = 10, repeat_weight: float = 1.0):
@@ -216,7 +265,7 @@ def hit_check(models: dict, history: pd.DataFrame, n: int, repeat_weight: float 
         row = {"track": target["key"], "replay": target["key"] in set(before.loc[before["in_catalog"], "key"])}
         for name, lm in models.items():
             row[name] = rank_of(lm, before, int(target["unix_ts"]), target["key"],
-                                repeat_weight if lm.has_gate else 1.0)
+                                repeat_weight if lm.tunable else 1.0)
         row["recently played"] = recently_played_rank(before, target["key"])
         rows.append(row)
     return pd.DataFrame(rows)

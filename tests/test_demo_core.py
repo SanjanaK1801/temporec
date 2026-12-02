@@ -1,3 +1,4 @@
+import dataclasses
 import io
 import json
 import sys
@@ -84,3 +85,28 @@ def test_recommend_and_rank_agree_and_the_slider_moves_replays(tmp_path):
     assert dc.rank_of(lm, history, 2400, "not a track") is None
     replays = [sum(r in {"t1", "t2", "t3"} for r in dc.recommend(lm, history, 2400, repeat_weight=w)[0]) for w in (0, 10)]
     assert replays[1] >= replays[0]
+
+
+def fixed_switch(p_logit, l_hist):
+    # p_window = p_ever = sigmoid(p_logit) whatever the history
+    n = 9
+    return {"features": [f"f{i}" for i in range(n)], "mean": [0.0] * n, "std": [1.0] * n,
+            "p_window": ([0.0] * n, [p_logit]), "p_ever": ([0.0] * n, [p_logit]),
+            "l_win": 0.0, "l_hist": l_hist, "tau_s": 86400.0, "max_len": 10}
+
+
+def test_switch_lifts_past_tracks_when_a_replay_is_likely_and_sinks_them_otherwise(tmp_path):
+    model = fit(tmp_path, time_embeddings=False, repeat_gate=False)
+    id_map = model.data_preparator.item_id_map
+    lm = dc.LoadedModel("hstu", model.lightning_model.torch_model.eval(), id_map.to_internal,
+                        np.asarray(id_map.external_ids, dtype=object), model.data_preparator.n_item_extra_tokens, False,
+                        max_len=model.session_max_len)
+    history = pd.DataFrame({"key": ["t1", "t2", "t1", "t3"], "unix_ts": [0, 600, 1200, 1800], "in_catalog": True})
+    played = {"t1", "t2", "t3"}
+    replay_likely = dataclasses.replace(lm, switch=fixed_switch(10.0, 100.0))
+    assert replay_likely.tunable
+    assert set(dc.recommend(replay_likely, history, 2400)[0][:3]) == played
+    explore = dataclasses.replace(lm, switch=fixed_switch(-10.0, 100.0))
+    assert not played & set(dc.recommend(explore, history, 2400)[0])
+    neutral = dataclasses.replace(lm, switch=fixed_switch(0.0, 100.0))  # p = 0.5: no bonus, HSTU's order
+    assert dc.recommend(neutral, history, 2400)[0] == dc.recommend(lm, history, 2400)[0]
