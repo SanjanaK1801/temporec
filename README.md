@@ -182,6 +182,13 @@ for m in popular recent sasrec hstu temporec; do sbatch jobs/train.sbatch src/tr
 # repeat analyses: tuned frequency-and-recency baseline, then accuracy and the gate by listener replay rate
 python src/freq_recency.py
 python src/repeat_analysis.py --hstu <hstu best.ckpt> --temporec <temporec best.ckpt>
+# learned repeat-or-explore switch on top of HSTU with each listener's full history (one HSTU seed per run)
+python src/repeat_switch.py --checkpoint <hstu best.ckpt> --out results/repeat_switch/hstu_s0
+# the same switch as a neural network trained on the next-track loss (GPU; HSTU frozen, or --finetune-hstu)
+sbatch jobs/switch_net.sbatch 0
+# time of day in each listener's local time (zones from the profile countries)
+python src/local_time.py
+python src/plot_repeat.py   # slide figures into figures/
 
 # figures and tables
 python src/plot_curves.py
@@ -190,18 +197,20 @@ python src/make_tables.py > results/tables.md
 
 ## Live demo
 
-`demo/app.py` shows the next-track recommendations of the trained models side by side with the
+`demo/app.py` shows the next-track recommendations of HSTU and TempoRec v2 (HSTU re-ranked by the
+learned repeat-or-explore switch over the listener's whole history) side by side with the
 recently-played baseline, for three kinds of listener: a Last.fm username (its last 200 scrobbles,
 fetched live and matched to the 2005-2009 catalog), a new listener who picks a few artists, or a
-Last.fm 1K test listener, where the actual next track and each method's rank of it are shown. For a
+Last.fm 1K test listener (with all of their earlier listens, as in the evaluation), where the actual
+next track from the data is shown, marked in each list, with each method's rank of it. For a
 username, "Check against my real plays" hides each of the latest matched plays in turn and ranks it
-from the plays before it. Sidebar controls set the request time (UTC) and scale TempoRec's repeat
-bonus. Usernames and scrobbles are never stored.
+from the plays before it. Sidebar controls set the request time (UTC) and scale TempoRec v2's repeat
+bonuses. Usernames and scrobbles are never stored.
 
 ```bash
-mkdir -p demo/checkpoints/hstu demo/checkpoints/temporec
+mkdir -p demo/checkpoints/hstu
 cp logs/lightning/<hstu run>/version_*/checkpoints/best.ckpt demo/checkpoints/hstu/
-cp logs/lightning/<temporec run>/version_*/checkpoints/best.ckpt demo/checkpoints/temporec/
+cp results/repeat_switch/hstu_s0/switch.json demo/checkpoints/hstu/   # TempoRec v2, for the HSTU seed copied above
 LASTFM_API_KEY=<key> streamlit run demo/app.py
 ```
 
