@@ -154,57 +154,23 @@ figures/     plots for the reports
 
 Branches: `main` <- `final` <- `interim` <- `tr/*`. All work lands through PRs.
 
-## Setup
+## Setup and reproduction
 
 ```bash
 conda create -n temporec python=3.11 -y && conda activate temporec
 pip install -r requirements.txt
 python -m pytest -q
+bash scripts/download_data.sh          # Last.fm 1K and MovieLens-1M into data/raw
 ```
 
-`rectools[torch]==0.19.0` requires `numpy<2` on Python 3.11, so `requirements.txt` caps `pyarrow`
-below 26 (pyarrow 26 needs NumPy 2).
-
-## Reproduce
+[docs/HOW_TO_RUN.md](docs/HOW_TO_RUN.md) lists every command in order: building the Last.fm data,
+the MovieLens-1M reproduction, the Last.fm baselines and models, TempoRec v1 and v2, the analyses
+and the results tables. The result files are committed, so the tables can be rebuilt without
+retraining anything:
 
 ```bash
-# data (Last.fm 1K and MovieLens-1M); without wget, use curl -L -o <file> <url>
-mkdir -p data/raw && cd data/raw
-wget -O lastfm-dataset-1K.tar.gz "https://zenodo.org/records/6090214/files/lastfm-dataset-1K.tar.gz?download=1"
-tar -xzf lastfm-dataset-1K.tar.gz
-wget https://files.grouplens.org/datasets/movielens/ml-1m.zip && unzip ml-1m.zip
-cd ../..
-# prepare saves a checkpoint after each step; if it dies, rerun the same command and it picks up
-# from the last finished step (--fresh starts over)
-python src/prepare_lastfm.py --raw data/raw/lastfm-dataset-1K/userid-timestamp-artid-artname-traid-traname.tsv --out data/processed/lastfm
-python src/split_lastfm.py --data data/processed/lastfm
-python src/dataset_figures.py
-
-# MovieLens-1M reproduction (compare with the HSTU paper): 5 models x 3 seeds, about 10 to 60 minutes per run on a laptop
-for s in 0 1 2; do for m in sasrec bert4rec hstu hstu_large temporec; do python src/train_movielens.py --model $m --seed $s; done; done
-# RQ2: HSTU without its relative time attention, 3 seeds (results rows hstu_notime)
-for s in 0 1 2; do python src/train_movielens.py --model hstu --no-time-attention --seed $s; done
+python src/make_tables.py              # prints the tables and writes results/tables.md
 ```
-
-Last.fm 1K training and the TR-20 analyses:
-
-```bash
-# Last.fm 1K
-for m in popular recent sasrec hstu temporec; do sbatch jobs/train.sbatch src/train_lastfm.py --model $m --seed 0; done
-
-# repeat analyses: tuned frequency-and-recency baseline, then accuracy and the gate by listener replay rate
-python src/freq_recency.py
-python src/repeat_analysis.py --hstu <hstu best.ckpt> --temporec <temporec best.ckpt>
-# learned repeat-or-explore switch on top of HSTU with each listener's full history (one HSTU seed per run)
-python src/repeat_switch.py --checkpoint <hstu best.ckpt> --out results/repeat_switch/hstu_s0
-# the same switch as a neural network trained on the next-track loss (GPU; HSTU frozen, or --finetune-hstu)
-sbatch jobs/switch_net.sbatch 0
-# time of day in each listener's local time (zones from the profile countries)
-python src/local_time.py
-python src/plot_repeat.py   # slide figures into figures/
-```
-
-The results tables and figures (TR-09) add their commands here.
 
 ## Live demo
 

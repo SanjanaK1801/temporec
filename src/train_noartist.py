@@ -5,8 +5,8 @@ which adds the artist feature, and the artist feature alone costs 0.018 HR@10. T
 the time embeddings and the repeat-or-explore gate on plain HSTU instead, so each component is
 measured against HSTU directly:
 
-    python src/train_noartist.py --seed 0 --time-embeddings --results results/lastfm_noartist_time.csv
-    python src/train_noartist.py --seed 0 --repeat-gate --results results/lastfm_noartist_gate.csv
+    python src/train_noartist.py --seed 0 --time-embeddings     # rows go to results/lastfm_noartist.csv
+    python src/train_noartist.py --seed 0 --repeat-gate
 
 Same data, test listens, epoch cap, patience, scoring and result columns as src/train_temporec.py.
 """
