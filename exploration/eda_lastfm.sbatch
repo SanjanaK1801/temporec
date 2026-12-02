@@ -10,4 +10,4 @@
 module load python/3.10.10/gcc/11.3.0/nocuda
 source ~/temporec/venv_data/bin/activate
 cd ~/temporec
-python src/eda_lastfm.py
+python exploration/eda_lastfm.py

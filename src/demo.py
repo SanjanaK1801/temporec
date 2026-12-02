@@ -1,5 +1,7 @@
 """Demo: one listener, their recent tracks, and what each method recommends next.
 
+A command-line version for the baselines; the live demo with the trained models is demo/app.py.
+
     python src/demo.py --kind new --seed 3
 """
 import argparse
