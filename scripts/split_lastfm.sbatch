@@ -10,4 +10,4 @@
 module load python/3.10.10/gcc/11.3.0/nocuda
 source ~/temporec/venv_data/bin/activate
 cd ~/temporec
-python src/split_lastfm.py
+python src/split_lastfm_first_pass.py
