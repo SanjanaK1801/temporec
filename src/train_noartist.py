@@ -1,6 +1,6 @@
-"""TR-08's components on plain HSTU, without the artist feature (TR-08 ablation).
+"""TempoRec v1's components on plain HSTU, without the artist feature (ablation).
 
-The seed-0 ladder (results/lastfm_temporec.csv) builds every TempoRec rung on TR-07's `temporec`,
+The seed-0 ladder (results/lastfm_temporec.csv) builds every TempoRec v1 rung on train_lastfm.py's `temporec`,
 which adds the artist feature, and the artist feature alone costs 0.018 HR@10. This script trains
 the time embeddings and the repeat-or-explore gate on plain HSTU instead, so each component is
 measured against HSTU directly:

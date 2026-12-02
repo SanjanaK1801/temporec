@@ -1,4 +1,6 @@
-"""The two simple baselines every model has to beat (TR-04).
+"""The two simple baselines every model has to beat, in the output format of evaluation.evaluate().
+
+The Last.fm results use the next-track versions in next_track_baselines.py.
 
 Both return user_id, item_id, rank, like the models do.
 """

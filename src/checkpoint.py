@@ -1,4 +1,6 @@
-"""Save work as we go, so a crash near the end doesn't cost us the whole run (TR-01, shared).
+"""Save work as we go, so a crash near the end doesn't cost us the whole run.
+
+Not to be confused with load_checkpoint.py, which loads trained models.
 
 Two small tools:
 

@@ -1,16 +1,16 @@
-"""Train TempoRec with its TR-08 components on Last.fm and score it like every other Last.fm model.
+"""Train TempoRec v1 (temporec.py) on Last.fm and score it like every other Last.fm model.
 
-Builds on TR-07 without changing it: the data, test targets, chunking, early stopping and result
+Builds on train_lastfm.py without changing it: the data, test targets, chunking, early stopping and result
 columns are those of train_lastfm.py, and the starting point is its `temporec` (HSTU with the
-artist as an item feature). The defaults match TR-07's runs (epoch cap 40, patience 10, the same
-62,733 test listens), and the rows have TR-07's columns plus TR-08's own. They go to their own file,
-results/lastfm_temporec.csv, so TR-07's results/lastfm.csv is never touched. The ablation ladder:
+artist as an item feature). The defaults match train_lastfm.py's runs (epoch cap 40, patience 10, the same
+62,733 test listens), and the rows have train_lastfm.py's columns plus TempoRec's own. They go to their own file,
+results/lastfm_temporec.csv, so results/lastfm.csv is never touched. The ablation ladder:
 
-    python src/train_lastfm.py --model hstu --seed 0                        # TR-07
-    python src/train_lastfm.py --model temporec --seed 0                    # TR-07: + artist
+    python src/train_lastfm.py --model hstu --seed 0                        # HSTU
+    python src/train_lastfm.py --model temporec --seed 0                    # + artist
     python src/train_temporec.py --time-embeddings --seed 0                 # + time embeddings
     python src/train_temporec.py --repeat-gate --seed 0                     # + repeat-or-explore gate
-    python src/train_temporec.py --time-embeddings --repeat-gate --seed 0   # full TempoRec
+    python src/train_temporec.py --time-embeddings --repeat-gate --seed 0   # full TempoRec v1
 
 Scoring goes through next_track.evaluate (temporec.score_next): RecTools' recommend(), which
 train_lastfm.py uses, ranks with a plain dot product and would drop the gate's per-listener bonus.
@@ -40,7 +40,7 @@ def main() -> None:
     p.add_argument("--data", default=DATA)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--target-seed", type=int, default=0)
-    p.add_argument("--epochs", type=int, default=40, help="epoch cap, as in TR-07's Last.fm runs")
+    p.add_argument("--epochs", type=int, default=40, help="epoch cap, as in the other Last.fm runs")
     p.add_argument("--patience", type=int, default=10)
     p.add_argument("--chunk-len", type=int, default=200)
     p.add_argument("--per-user", type=int, default=100)
@@ -94,7 +94,7 @@ def main() -> None:
     score_fn, to_ids, n_skip = model_scorer(model, seq["catalog"])
     res, _ = evaluate(score_fn, seq, targets, to_ids, args.chunk_len, n_skip)
 
-    # The columns of train_lastfm.py, then TR-08's own.
+    # The columns of train_lastfm.py, then TempoRec's own.
     row = {"dataset": "lastfm", "protocol": f"next_track_{args.per_user}pu", "model": name,
            "seed": args.seed, "sample_frac": args.sample_frac, "targets": len(targets),
            "max_epochs": args.epochs, "epochs_run": epochs_run, "best_epoch": best_epoch,

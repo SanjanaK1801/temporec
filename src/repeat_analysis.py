@@ -1,8 +1,8 @@
-"""Who gains from TempoRec's repeat-or-explore gate? Accuracy and the gate by how much people replay (TR-20).
+"""Who gains from TempoRec v1's repeat-or-explore gate? Accuracy and the gate by how much people replay.
 
 Scores the same 62,733 Last.fm test listens with four methods, all from the last 200 plays before
-each listen: recently played (TR-07's recent_topk), frequency + recency (freq_recency.py, its
-validation-chosen settings), HSTU and TempoRec (next_track.evaluate; the models are loaded from
+each listen: recently played (next_track_baselines.recent_topk), frequency + recency (freq_recency.py, its
+validation-chosen settings), HSTU and TempoRec v1 (next_track.evaluate; the models are loaded from
 their training checkpoints).
 
 A listener's replay rate is the share of their plays before the test period (train + validation)

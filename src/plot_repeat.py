@@ -1,4 +1,4 @@
-"""Slide figures for the repeat and time-of-day analyses (TR-20).
+"""Slide figures for the repeat and time-of-day analyses.
 
     python src/plot_repeat.py
 

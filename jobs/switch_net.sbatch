@@ -1,5 +1,6 @@
 #!/bin/bash
-# Zaratan (UMD) job script for TR-20's neural switch (src/switch_net.py), with TR-08's Slurm settings.
+# Zaratan (UMD) job script for the neural switch (src/switch_net.py), with the Slurm settings of
+# jobs/train_temporec.sbatch.
 # Change the account, partition and paths for another cluster.
 # Submit from the repository root (mkdir -p logs/slurm first; Slurm doesn't create it):
 #   sbatch jobs/switch_net.sbatch <seed> [extra switch_net.py flags]

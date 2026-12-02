@@ -1,4 +1,4 @@
-"""Is time of day a usable signal on Last.fm 1K once UTC is converted to each listener's own clock? (TR-20)
+"""Is time of day a usable signal on Last.fm 1K once UTC is converted to each listener's own clock?
 
 Last.fm 1K timestamps are UTC, so a shared hour-of-day embedding sees 22:00 in New York and 03:00
 in Berlin as the same hour. Listener profiles give a country for most listeners; a country whose

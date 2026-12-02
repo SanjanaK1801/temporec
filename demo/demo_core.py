@@ -1,4 +1,4 @@
-"""Core of the live demo (demo/app.py): Last.fm scrobbles in, next-track recommendations out (TR-13).
+"""Core of the live demo (demo/app.py): Last.fm scrobbles in, next-track recommendations out.
 
 A track is "artist - title" in lower case with spaces trimmed, the rule the data pipeline used, so
 live scrobbles match the Last.fm 1K catalog (2005-2009, tracks with at least 5 plays). Times are UTC,

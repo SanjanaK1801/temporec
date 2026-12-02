@@ -1,5 +1,5 @@
 #!/bin/bash
-# Zaratan (UMD) job script for TR-08's no-artist ablation (src/train_noartist.py); same settings as
+# Zaratan (UMD) job script for TempoRec v1's no-artist ablation (src/train_noartist.py); same settings as
 # jobs/train_temporec.sbatch.
 # Change the account, partition and data path for another cluster.
 # Submit from the repository root (mkdir -p logs/slurm first; Slurm doesn't create it):

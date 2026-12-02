@@ -1,4 +1,4 @@
-"""A learned repeat-or-explore switch on top of a trained HSTU, using the listener's full history (TR-20).
+"""TempoRec v2: a learned repeat-or-explore switch on top of a trained HSTU, using the listener's full history.
 
 HSTU sees only the last 200 plays, yet on the Last.fm test listens about 32% of next plays are in
 those 200 and about 76% are tracks the listener has played at some point. This re-ranks HSTU's

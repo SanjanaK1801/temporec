@@ -1,3 +1,9 @@
+"""Next-track scoring through RecTools' recommend(), used by train_lastfm.py.
+
+Each sampled test listen becomes a mini-user whose history is the plays before it and whose
+request time is the listen's own timestamp. next_track.py is the same protocol scored through
+temporec.score_next, for models (TempoRec v1) that recommend() can't score.
+"""
 import numpy as np
 import pandas as pd
 

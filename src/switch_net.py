@@ -1,4 +1,4 @@
-"""TempoRec v2-NN: the repeat-or-explore switch as a neural network trained on the next-track loss (TR-20).
+"""TempoRec v2-NN: the repeat-or-explore switch as a neural network trained on the next-track loss.
 
 repeat_switch.py fits the switch as two logistic regressions on a proxy label and grid-searches the
 bonus sizes. Here the whole re-ranking is one network trained by gradient descent on what is

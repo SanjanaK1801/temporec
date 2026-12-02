@@ -1,3 +1,7 @@
+"""Most popular and recently played on the same 62,733 Last.fm test listens as the models.
+
+    python src/next_track_baselines.py --per-user 100 --seed 0     # writes results/next_track_baselines.json
+"""
 import argparse
 import json
 import os
