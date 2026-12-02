@@ -135,6 +135,7 @@ Interim results are **preliminary**: single seed, and some runs may use a sample
 
 ```text
 docs/        proposal and reports
+demo/        live demo app (Streamlit)
 jobs/        Slurm scripts for the Zaratan cluster
 src/         all code (run from the repo root: python src/<script>.py)
 tests/       pytest unit tests (python -m pytest)
@@ -178,10 +179,34 @@ for m in hstu hstu_large sasrec; do sbatch jobs/train.sbatch src/train_movielens
 # Last.fm 1K
 for m in popular recent sasrec hstu temporec; do sbatch jobs/train.sbatch src/train_lastfm.py --model $m --seed 0; done
 
+# repeat analyses: tuned frequency-and-recency baseline, then accuracy and the gate by listener replay rate
+python src/freq_recency.py
+python src/repeat_analysis.py --hstu <hstu best.ckpt> --temporec <temporec best.ckpt>
+
 # figures and tables
 python src/plot_curves.py
 python src/make_tables.py > results/tables.md
 ```
+
+## Live demo
+
+`demo/app.py` shows the next-track recommendations of the trained models side by side with the
+recently-played baseline, for three kinds of listener: a Last.fm username (its last 200 scrobbles,
+fetched live and matched to the 2005-2009 catalog), a new listener who picks a few artists, or a
+Last.fm 1K test listener, where the actual next track and each method's rank of it are shown. For a
+username, "Check against my real plays" hides each of the latest matched plays in turn and ranks it
+from the plays before it. Sidebar controls set the request time (UTC) and scale TempoRec's repeat
+bonus. Usernames and scrobbles are never stored.
+
+```bash
+mkdir -p demo/checkpoints/hstu demo/checkpoints/temporec
+cp logs/lightning/<hstu run>/version_*/checkpoints/best.ckpt demo/checkpoints/hstu/
+cp logs/lightning/<temporec run>/version_*/checkpoints/best.ckpt demo/checkpoints/temporec/
+LASTFM_API_KEY=<key> streamlit run demo/app.py
+```
+
+A Last.fm API key is free at [last.fm/api/account/create](https://www.last.fm/api/account/create);
+without one, the other two modes still work. Checkpoints are never committed.
 
 ## References
 
