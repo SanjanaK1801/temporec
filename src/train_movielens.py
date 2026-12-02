@@ -1,4 +1,4 @@
-"""Reproduce HSTU / SASRec on MovieLens-1M with the HSTU paper's leave-one-out protocol (TR-06).
+"""Reproduce HSTU / SASRec on MovieLens-1M with the HSTU paper's leave-one-out protocol.
 
 Usage:
     python src/train_movielens.py --model hstu --seed 0

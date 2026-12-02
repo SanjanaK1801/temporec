@@ -1,4 +1,4 @@
-"""Next-track evaluation on Last.fm, the same loop for every trained model (TR-08).
+"""Next-track evaluation on Last.fm, the same loop for every trained model.
 
 For each sampled test listen (lastfm_data.sample_test_targets: up to 100 per user, seeded), the
 history is the listener's last `max_len` plays before it, from train, validation and earlier test
@@ -8,7 +8,7 @@ Results: HR@10 and NDCG@10 over all sampled listens, over replays (tracks the li
 before) and over new tracks, catalog coverage of the top 10s, and for TempoRec the average gate
 value before each kind.
 
-This is the protocol of next_track_eval.py (TR-07), scored through temporec.score_next instead of
+This is the protocol of next_track_eval.py (used by train_lastfm.py), scored through temporec.score_next instead of
 RecTools' recommend(): recommend() ranks with a plain dot product and would drop TempoRec's
 per-listener repeat bonus. For models without the gate both give the same scores and the same top
 10s (checked on SASRec and HSTU: largest score difference 0.0). The baselines (most popular,

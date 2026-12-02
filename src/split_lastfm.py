@@ -1,4 +1,4 @@
-"""Split the cleaned Last.fm 1K listens into train, validation and test by time (TR-03, data and eval).
+"""Split the cleaned Last.fm 1K listens into train, validation and test by time.
 
 Usage:
     python src/split_lastfm.py --data data/processed/lastfm

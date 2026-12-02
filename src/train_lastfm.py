@@ -1,4 +1,4 @@
-"""Train one model on Last.fm and score it with the sampled next-track protocol (TR-07).
+"""Train one model on Last.fm and score it with the sampled next-track protocol.
 
     python src/train_lastfm.py --model sasrec --seed 0
     python src/train_lastfm.py --model hstu --seed 0 --sample-frac 0.1 --epochs 2   # debug run

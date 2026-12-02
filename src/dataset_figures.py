@@ -1,4 +1,4 @@
-"""Dataset statistics table and figures for the report (TR-03, data and eval).
+"""Dataset statistics table and figures for the report.
 
 Usage:
     python src/dataset_figures.py --data data/processed/lastfm --out figures

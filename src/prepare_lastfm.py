@@ -1,4 +1,4 @@
-"""Clean, deduplicate and filter the Last.fm 1K listening data (TR-03, data and eval).
+"""Clean, deduplicate and filter the Last.fm 1K listening data.
 
 Usage:
     python src/prepare_lastfm.py --raw data/raw/lastfm-dataset-1K/userid-timestamp-artid-artname-traid-traname.tsv \

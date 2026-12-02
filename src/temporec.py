@@ -1,4 +1,6 @@
-"""TempoRec's own components on top of RecTools' HSTU (TR-08, models and training).
+"""TempoRec v1: its own components on top of RecTools' HSTU.
+
+TempoRec v2, the version that improves on HSTU, is repeat_switch.py; it uses none of this file.
 
 Two parts, each switched on or off by a flag:
 

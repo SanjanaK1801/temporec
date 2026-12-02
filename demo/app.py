@@ -1,4 +1,4 @@
-"""Live demo: what will a listener play next? (TR-13)
+"""Live demo: what will a listener play next?
 
     LASTFM_API_KEY=<your key> streamlit run demo/app.py
 

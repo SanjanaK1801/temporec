@@ -1,4 +1,4 @@
-"""Load a trained HSTU, SASRec or TempoRec model from the best.ckpt that training wrote (TR-11).
+"""Load a trained HSTU, SASRec or TempoRec model from the best.ckpt that training wrote.
 
 The training scripts save Lightning checkpoints under logs/lightning/<run>/version_*/checkpoints/.
 RecTools can rebuild the whole model from one (weights, settings and item ids), with two catches:

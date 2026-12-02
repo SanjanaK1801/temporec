@@ -1,4 +1,4 @@
-"""How every model gets scored (TR-04).
+"""How every model gets scored on MovieLens-1M, and the result rows shared with Last.fm.
 
 evaluate(reco, test, train) is the only function the training scripts call, and every script
 codes against its arguments and the metric names it returns, so changing either means updating

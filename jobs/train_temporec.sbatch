@@ -1,5 +1,6 @@
 #!/bin/bash
-# Zaratan (UMD) job script for TR-08, with the Slurm settings of TR-07's jobs/train_lastfm.sbatch.
+# Zaratan (UMD) job script for TempoRec v1 (src/train_temporec.py), with the Slurm settings of
+# jobs/train_lastfm.sbatch.
 # Change the account, partition and data path for another cluster.
 # Submit from the repository root (mkdir -p logs/slurm first; Slurm doesn't create it):
 #   sbatch jobs/train_temporec.sbatch <seed> [extra train_temporec.py flags]

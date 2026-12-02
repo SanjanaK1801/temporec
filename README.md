@@ -1,210 +1,115 @@
-# TempoRec: Time-Aware Next-Track Prediction with HSTU
+# Time-Aware Next-Song Prediction
 
-DATA/MSML 612 Deep Learning group project: Fatima Wasim and Sanjana Reddy.
+Testing the HSTU transformer on Last.fm music listening data, and extending it with **TempoRec**.
+
+DATA/MSML 612 Deep Learning final project: Fatima Wasim and Sanjana Reddy.
 Proposal: [docs/proposal.pdf](docs/proposal.pdf).
 
-## What this is
+## Overview
 
-Music streaming services such as Spotify recommend the next song from what a listener played
-before. A listening history is a time sequence: (track, artist, timestamp) events, unevenly spaced
-and often thousands of events long.
+Streaming services pick the next song from a listener's history of (track, artist, timestamp)
+events. We test [HSTU](https://arxiv.org/abs/2402.17152) (Zhai et al., ICML 2024), Meta's
+time-aware transformer recommender, on the public Last.fm 1K dataset, where it has not been
+evaluated before to our knowledge.
 
-Transformers are the standard model for such sequences. SASRec applied self-attention to next-item
-prediction, and TiSASRec added the time gaps between events. [HSTU](https://arxiv.org/abs/2402.17152)
-(Zhai et al., ICML 2024), from Meta, changes the attention mechanism and adds attention biases for
-both position and the time between events. It reported clear gains over SASRec on MovieLens and
-Amazon Books, but to our knowledge it has not been evaluated on a public music listening dataset.
+**Problem statement.** Given a listener's history and the time of the request, rank all 500,864
+tracks in the catalog for the next listen.
 
-Music is harder than movies or shopping: people replay the same songs, listen in sessions and
-follow daily routines, so *when* someone listens matters as much as what they played before.
-Repeat-aware models such as PISA (Tran et al., RecSys 2024) handle replays explicitly, also on
-public Last.fm data. We reproduce HSTU on MovieLens-1M, then apply it to music listening (Last.fm
-1K) and adapt it as **TempoRec**: HSTU plus an artist feature, the time of the recommendation
-request, and tuning for long histories.
+**Why it matters.** Next-song prediction drives autoplay and radio. Unlike movies, songs are
+replayed constantly, in sessions and daily routines: 80.1% of Last.fm 1K listens replay a track the
+listener played before, so when someone listens may matter as much as what they played. Repeat
+consumption is well documented (Anderson et al., WWW 2014), and repeat-aware recommenders such as
+RepeatNet (Ren et al., AAAI 2019) and PISA (Tran et al., RecSys 2024) handle replays explicitly.
 
-## Problem and research questions
+## Approach and research questions
 
-Given a listener's chronologically ordered history of (track, artist, timestamp) events and the
-time of the request, predict the next track they will play, as a ranked list over all tracks in the
-catalog.
+1. Reproduce HSTU on MovieLens-1M, the paper's dataset, to check our training against published
+   numbers.
+2. Train HSTU, SASRec and baselines on Last.fm 1K with a next-track test that scores replays and
+   new tracks separately.
+3. Build TempoRec: artist, time of day and a repeat-or-explore gate inside HSTU (v1), then a repeat
+   switch over the full listening history (v2).
 
-1. Does HSTU, adapted to music, predict the next track better than older transformers (SASRec,
-   BERT4Rec) and simple baselines (most popular, recently played)?
-2. Does HSTU's time-aware attention matter more for music than for movies? We switch it off on
-   both Last.fm 1K and MovieLens-1M and compare the drop in accuracy.
-3. Do our music-specific additions (an artist feature and long-history tuning) improve on vanilla
-   HSTU, and do they help with replays, new discoveries, or both?
+| | Question |
+|---|---|
+| **RQ1** | Does HSTU predict the next track better than SASRec, BERT4Rec and simple baselines? |
+| **RQ2** | Does HSTU's time-aware attention matter more for music than for movies? |
+| **RQ3** | Do music-specific additions improve HSTU, on replays, new tracks, or both? |
 
 ## Data
 
-Both datasets are public and free for research use. Raw and processed data live in `data/` and are
-never committed.
+**Last.fm 1K** (Celma, 2010; [Zenodo](https://zenodo.org/records/6090214)): the full listening
+history of 992 users up to June 2009. **MovieLens-1M** ([GroupLens](https://grouplens.org/datasets/movielens/1m/),
+1M ratings by 6,040 users) is used for the reproduction. Both are public; raw and processed data
+live in `data/` and are never committed.
 
-| Dataset | Role | Size (approx.) | Source |
-|---|---|---|---|
-| Last.fm 1K | Our problem: music listening | 19M events, 992 users | [Zenodo](https://zenodo.org/records/6090214) |
-| MovieLens-1M | Reproduce the HSTU paper's results | 1M ratings, 6,040 users | [GroupLens](https://grouplens.org/datasets/movielens/1m/) |
-
-Last.fm 1K holds each user's full listening history up to June 2009. Our pipeline builds a track
-ID from the lowercased `artist - title`, drops two listens with impossible dates (2010 and 2013),
-drops repeat scrobbles within 30 seconds, keeps tracks with at least 5 plays and users with at
-least 20 events, and splits globally by time at the 80% and 90% points of all listens
-(2008-10-10 and 2009-01-29) into train, validation and test. That leaves 17.4M listens from 983
-users over 528K tracks. Validation and test only keep users and tracks seen in train: 1.5M
-validation listens from 698 users and 1.3M test listens from 784 users. MovieLens-1M uses the
-paper's leave-one-out protocol.
-
-## Evaluation
-
-- **Full ranking** over every track in the catalog, no sampled negatives.
-- **HR@10**: share of test cases whose true next item is in the top 10. On MovieLens-1M a test
-  case is each user's held-out last rating. On Last.fm it is a test listen, ranked from the
-  listens before it (next-track scoring, TR-07).
-- **NDCG@10** (primary): like HR@10, but rewards ranking the true item higher.
-- **Recall@10** and **catalog coverage@10** (share of tracks that appear in at least one top-10
-  list, a check against recommending only popular songs).
-- **Training cost**: epochs run and minutes per run, recorded with every result.
-- On Last.fm, every run reports two rows: **all** (replays count) and **discovery** (only tracks the
-  user never played before).
-- During training, train loss, validation loss and validation HR@10 are logged every epoch.
-  Training stops when validation HR@10 has not improved for 10 epochs, and the epoch with the best
-  validation HR@10 is the one that gets scored on the test set.
-
-Verification targets on MovieLens-1M (HR@10 / NDCG@10):
-
-| Model | HSTU paper | RecTools reproduction |
-|---|---|---|
-| HSTU | 0.3097 / 0.1720 | 0.3226 / 0.1880 |
-| HSTU-large | 0.3294 / 0.1893 | 0.3642 / 0.2164 |
-| SASRec | 0.2853 / 0.1603 | 0.2877 / 0.1622 |
-
-On Last.fm 1K, where no HSTU results are published, the target is to beat vanilla HSTU, SASRec,
-BERT4Rec, most popular and recently played under identical settings, averaged over 3 seeds.
-
-## Approach
-
-PyTorch with PyTorch Lightning for the training loop (per-epoch logging, checkpoints, early
-stopping). Models come from [RecTools](https://rectools.readthedocs.io/en/stable/examples/tutorials/transformers_HSTU_tutorial.html)
-(Apache 2.0), which implements HSTU, SASRec and BERT4Rec with the same training loop, so all models
-are compared fairly. Training starts from the RecTools HSTU settings: sampled-softmax loss with 128
-negatives, learning rate 0.001, batch size 128, up to 200 epochs. Last.fm training runs on UMD's
-Zaratan cluster (one A100 per job) and MovieLens-1M on a laptop. Data preparation runs on either
-and gives identical output.
-
-| From the existing implementation | Our adaptation |
+| Cleaning step (`src/prepare_lastfm.py`) | Listens |
 |---|---|
-| HSTU trained on movie and book ratings | Applied to 19M music listening events, with our own data pipeline |
-| Item IDs only | Artist added as an item feature (movie genre on MovieLens-1M) |
-| Default sequence length and size | Tuned for long histories: 50 to 500 events, 2 versus 8 layers |
-| Leave-one-out evaluation | Time-based split, plus separate results for replays and new songs |
-| Time-aware attention evaluated on movies | Ablation testing whether time awareness matters more for music |
+| Raw scrobbles, 992 users | 19,150,868 |
+| Bad dates and double logs (less than 30 s apart) removed | 19,137,103 |
+| Tracks with fewer than 5 plays and users with fewer than 20 listens removed | 17,406,337 |
 
-## Plan: interim report and final project
+| Global time split, 80/10/10 by listen time (`src/split_lastfm.py`) | Listens | Ends |
+|---|---|---|
+| Train | 13,925,068 | Oct 10, 2008 |
+| Validation | 1,513,590 | Jan 29, 2009 |
+| Test | 1,269,816 | Jun 19, 2009 |
 
-### Interim report (branch `interim`, due Thu Oct 29, 2026)
+After cleaning: 17.4M listens by 983 listeners, 2005 to 2009, over 528,287 tracks and 61,003
+artists. A track is the lowercased "artist - title", since many rows have no MusicBrainz ID.
+Validation and test keep only users and tracks seen in training, which removes 27% of raw test
+listens.
 
-The interim report covers TR-01 to TR-06: a verified data pipeline, the evaluation code and
-baselines, the models, and the MovieLens-1M reproduction. TR-07 to TR-09 follow it. Tracking issue
-[`[TR-0]`](https://github.com/SanjanaK1801/temporec/issues/1); one issue, branch and PR per sub-task.
-The Status column is filled in automatically after every merge into `interim`.
+## Tools and technologies
 
-<!-- status:start -->
-| ID | Sub-task | What is delivered | Status |
-|---|---|---|---|
-| TR-01 | Repository scaffold and conventions | This repo, pinned environment, README and proposal | Merged 2026-12-02 ([#12](https://github.com/SanjanaK1801/temporec/pull/12)), 3/3 done |
-| TR-02 | Zaratan environment and job scripts | Conda env on Zaratan, GPU check and training job scripts | Merged 2026-12-02 ([#13](https://github.com/SanjanaK1801/temporec/pull/13)), 0/3 done |
-| TR-03 | Last.fm pipeline and time split | Cleaned Last.fm 1K, 80/10/10 time split, dataset statistics and figures | Merged 2026-12-02 ([#14](https://github.com/SanjanaK1801/temporec/pull/14)), 0/6 done |
-| TR-04 | Evaluation module and simple baselines | Shared `evaluate()` (HR, recall, NDCG, coverage at 10), most-popular and recently-played baselines, unit tests | Merged 2026-12-02 ([#15](https://github.com/SanjanaK1801/temporec/pull/15)), 2/2 done |
-| TR-05 | Model builders and per-epoch logging | SASRec, BERT4Rec, HSTU, HSTU-large, TempoRec builders; per-epoch loss logs; early stopping | Merged 2026-12-02 ([#16](https://github.com/SanjanaK1801/temporec/pull/16)), 4/4 done |
-| TR-06 | MovieLens-1M reproduction | SASRec, BERT4Rec, HSTU, HSTU-large and TempoRec, compared with the paper and RecTools numbers | Merged 2026-12-02 ([#17](https://github.com/SanjanaK1801/temporec/pull/17)), 4/4 done |
-| TR-07 | Last.fm training and baselines | Popular, recent, SASRec and HSTU on Last.fm (seed 0), `all` and `discovery` results | Merged 2026-12-02 ([#18](https://github.com/SanjanaK1801/temporec/pull/18)), 0/4 done |
-| TR-08 | TempoRec on Last.fm | First TempoRec run (sequence length 200, 500 if time) compared with HSTU | Merged 2026-12-02 ([#19](https://github.com/SanjanaK1801/temporec/pull/19)), 7/7 done |
-| TR-09 | Epoch curves and results tables | Loss-by-epoch figures for every run and the results tables | In progress ([#20](https://github.com/SanjanaK1801/temporec/pull/20), draft), 0/3 done |
-<!-- status:end -->
+| Area | What we used |
+|---|---|
+| Modelling | PyTorch and PyTorch Lightning, with [RecTools](https://rectools.readthedocs.io/en/stable/examples/tutorials/transformers_HSTU_tutorial.html) 0.19: HSTU, SASRec and BERT4Rec share one training loop |
+| Data | pandas, NumPy and Parquet (pyarrow) |
+| Evaluation | Our own next-track scorer over the full catalog, bootstrap intervals over listeners |
+| Compute | UMD Zaratan cluster, one NVIDIA A100 per Slurm job (one full HSTU run: about 32 minutes); MovieLens-1M on a MacBook (Apple MPS) |
+| Demo | Streamlit app; Last.fm API to load a real listener's recent scrobbles |
+| Engineering | GitHub pull requests on protected branches, GitHub Actions, pytest unit tests |
 
-Interim results are **preliminary**: one training seed per model.
+## Architecture
 
-### Final project (branch `final`, Nov 30 – Dec 11, 2026)
+**System pipeline.** Raw scrobbles are cleaned, deduplicated and split by time. The transformers
+(SASRec, HSTU, TempoRec) train on 200-play windows, and validation picks the best epoch. Every
+model, trained or not, is scored by the same next-track loop: for each of 62,733 test listens, the
+last 200 plays before it go in, all 500,864 tracks are ranked, and HR@10 and NDCG@10 come out,
+for replays and new tracks separately. MovieLens-1M runs the same models with leave-one-out.
 
-`final` is created from `interim` after the interim report and merged into `main` once, at the end.
+**HSTU** (as implemented in RecTools): track embeddings (50 dimensions) of the last 200 plays go
+through HSTU blocks, which use pointwise attention with gating and a relative position and
+time-gap bias, to a listener state that is compared with every track by cosine similarity. We use
+the RecTools HSTU settings: 2 blocks (8 for HSTU-large), sampled-softmax loss with 128
+negatives, learning rate 0.001, batch size 128, early stopping on validation HR@10 with patience
+10 (epoch cap 40 on Last.fm, 200 on MovieLens-1M).
 
-- **BERT4Rec** on Last.fm 1K, completing the baseline set for question 1.
-- **Time-attention ablation** on both MovieLens-1M and Last.fm 1K (question 2).
-- **TempoRec ablations**: without the artist feature, without time-aware attention (question 3).
-- **Scaling study**: sequence length 50, 200 and 500; model size 2 versus 8 layers.
-- **Three training seeds** (0, 1, 2) for every reported configuration, reported as mean ± std.
-- **Replays versus discoveries**: `all` and `discovery` results for every model.
-- **Training cost**: time per epoch and total GPU hours per model.
-- Final results tables and figures, final report and presentation.
+**TempoRec v1** (`src/temporec.py`, `src/train_temporec.py`): music-specific parts inside HSTU,
+trained end to end.
 
-## Repository layout
+- **Artist:** an artist embedding added to each track's embedding (item feature).
+- **Time of day:** the hour and weekday of each play and of the request, as sin/cos features
+  through a linear layer.
+- **Repeat-or-explore gate:** `g = sigmoid(w · state)` weights a bonus for recent plays,
+  `score = cosine + g · scale · log(1 + activation)`, where a track's activation sums its recent
+  plays with a learned decay.
+
+**TempoRec v2** (`src/repeat_switch.py`): re-ranks a trained HSTU with a learned repeat-or-explore
+switch, with no GPU training. HSTU's scores for every track are z-scored, then
 
 ```text
-docs/        proposal and reports
-demo/        live demo app (Streamlit)
-jobs/        Slurm scripts for the Zaratan cluster
-scripts/     Slurm scripts for the data exploration and cleaning runs on Zaratan
-src/         all code (run from the repo root: python src/<script>.py)
-tests/       pytest unit tests (python -m pytest)
-data/        datasets, never committed
-logs/        Slurm output and per-epoch training logs, never committed
-results/     one CSV row per run, plus generated tables
-figures/     plots for the reports
+score = z(HSTU) + λ_win  · (2·p_window − 1) · [track is in the last 200 plays]
+                + λ_hist · (2·p_ever   − 1) · log(1 + Σ over every earlier play of the track e^(−age/τ))
 ```
 
-Branches: `main` <- `final` <- `interim` <- `tr/*`. All work lands through PRs.
-
-## Setup
-
-```bash
-conda create -n temporec python=3.11 -y && conda activate temporec
-pip install -r requirements.txt
-python -m pytest -q
-```
-
-`rectools[torch]==0.19.0` requires `numpy<2` on Python 3.11, so `requirements.txt` caps `pyarrow`
-below 26 (pyarrow 26 needs NumPy 2).
-
-## Reproduce
-
-```bash
-# data (Last.fm 1K and MovieLens-1M); without wget, use curl -L -o <file> <url>
-mkdir -p data/raw && cd data/raw
-wget -O lastfm-dataset-1K.tar.gz "https://zenodo.org/records/6090214/files/lastfm-dataset-1K.tar.gz?download=1"
-tar -xzf lastfm-dataset-1K.tar.gz
-wget https://files.grouplens.org/datasets/movielens/ml-1m.zip && unzip ml-1m.zip
-cd ../..
-# prepare saves a checkpoint after each step; if it dies, rerun the same command and it picks up
-# from the last finished step (--fresh starts over)
-python src/prepare_lastfm.py --raw data/raw/lastfm-dataset-1K/userid-timestamp-artid-artname-traid-traname.tsv --out data/processed/lastfm
-python src/split_lastfm.py --data data/processed/lastfm
-python src/dataset_figures.py
-
-# MovieLens-1M reproduction (compare with the HSTU paper): 5 models x 3 seeds, about 10 to 60 minutes per run on a laptop
-for s in 0 1 2; do for m in sasrec bert4rec hstu hstu_large temporec; do python src/train_movielens.py --model $m --seed $s; done; done
-# RQ2: HSTU without its relative time attention, 3 seeds (results rows hstu_notime)
-for s in 0 1 2; do python src/train_movielens.py --model hstu --no-time-attention --seed $s; done
-```
-
-Last.fm 1K training and the TR-20 analyses:
-
-```bash
-# Last.fm 1K
-for m in popular recent sasrec hstu temporec; do sbatch jobs/train.sbatch src/train_lastfm.py --model $m --seed 0; done
-
-# repeat analyses: tuned frequency-and-recency baseline, then accuracy and the gate by listener replay rate
-python src/freq_recency.py
-python src/repeat_analysis.py --hstu <hstu best.ckpt> --temporec <temporec best.ckpt>
-# learned repeat-or-explore switch on top of HSTU with each listener's full history (one HSTU seed per run)
-python src/repeat_switch.py --checkpoint <hstu best.ckpt> --out results/repeat_switch/hstu_s0
-# the same switch as a neural network trained on the next-track loss (GPU; HSTU frozen, or --finetune-hstu)
-sbatch jobs/switch_net.sbatch 0
-# time of day in each listener's local time (zones from the profile countries)
-python src/local_time.py
-python src/plot_repeat.py   # slide figures into figures/
-```
-
-The results tables and figures (TR-09) add their commands here.
+- **The switch:** two logistic regressions on 9 history features, such as the replay share of
+  recent plays and the time since the last play. `p_window`: is the next play in the last 200?
+  `p_ever`: was it ever played?
+- **Why it can explore:** below 0.5 a bonus becomes a penalty, so old tracks drop when a listener
+  is about to try something new. λ and τ are fitted on validation listens only, and the test set
+  is scored once.
 
 ## Live demo
 
@@ -228,6 +133,162 @@ LASTFM_API_KEY=<key> streamlit run demo/app.py
 A Last.fm API key is free at [last.fm/api/account/create](https://www.last.fm/api/account/create);
 without one, the other two modes still work. Checkpoints are never committed.
 
+## Evaluation
+
+- **Full-catalog ranking:** every model ranks all 500,864 tracks, with no sampled negatives,
+  because sampled metrics can change which model looks best (Krichene and Rendle, 2020).
+- **Next-track test:** up to 100 test listens per user, with a fixed seed (62,733 in all). Each
+  is ranked from the 200 plays just before it, at its own timestamp.
+- **HR@10 and NDCG@10:** HR@10 asks whether the real next track is in the top 10; NDCG@10 also
+  rewards ranking it higher. Coverage@10 tracks catalog spread.
+- **Replays and new tracks, separately:** 75.9% of test targets are replays. A recently-played
+  list wins those easily but can never find a new track.
+- **Seeds:** the transformers are trained with seeds 0, 1 and 2 and reported as mean ± standard
+  deviation; TempoRec v2's gains have 95% intervals from 2,000 bootstrap resamples of listeners.
+
+## Results
+
+All tables are generated from the files in `results/` by `python src/make_tables.py`
+([results/tables.md](results/tables.md) has the full set).
+
+**Our training reproduces HSTU on MovieLens-1M.** SASRec, HSTU and HSTU-large land within 0.005
+HR@10 of RecTools, and the ranking of models matches the paper. Seeds differ by about ±0.01, so
+smaller gaps aren't meaningful; the genre feature doesn't help.
+
+| Model | HR@10 (3 seeds) | NDCG@10 | HSTU paper | RecTools |
+|---|---|---|---|---|
+| SASRec | 0.2868 ± 0.0087 | 0.1621 ± 0.0042 | 0.2853 / 0.1603 | 0.2877 / 0.1622 |
+| BERT4Rec | 0.2263 ± 0.0102 | 0.1218 ± 0.0059 | – | – |
+| HSTU | 0.3253 ± 0.0111 | 0.1875 ± 0.0086 | 0.3097 / 0.1720 | 0.3226 / 0.1880 |
+| HSTU-large | 0.3591 ± 0.0036 | 0.2122 ± 0.0024 | 0.3294 / 0.1893 | 0.3642 / 0.2164 |
+| TempoRec (HSTU + genre) | 0.3216 ± 0.0130 | 0.1857 ± 0.0103 | – | – |
+
+**HSTU is the best model on music (RQ1).** It leads SASRec on every seed, and it beats frequency
++ recency, a rule tuned on validation, in every listener group: by +0.109 HR@10 for rare repeaters
+and still +0.053 for heavy repeaters.
+
+| Last.fm next-track test | HR@10 | NDCG@10 | Replays | New tracks |
+|---|---|---|---|---|
+| Most popular | 0.0012 | 0.0007 | 0.0015 | 0.0005 |
+| Recently played | 0.1101 | 0.0683 | 0.1450 | 0 (can't find new tracks) |
+| Frequency + recency | 0.1180 | 0.0695 | 0.1555 | 0 (can't find new tracks) |
+| SASRec | 0.1776 ± 0.0022 | 0.0895 ± 0.0011 | 0.2001 | 0.1066 |
+| HSTU | 0.2084 ± 0.0042 | 0.1075 ± 0.0027 | 0.2327 | 0.1319 |
+
+**Time gaps help a little; the clock doesn't help at all (RQ2).** Switching off HSTU's time-gap
+attention costs 0.008 HR@10 on Last.fm (−3.6%) and 0.022 on MovieLens-1M (−6.8%), lower on every
+seed of both datasets. The drop is bigger on movies, the opposite of our hypothesis; without it,
+HSTU trains 3× faster per epoch. Time of day does not help either: hour and weekday embeddings
+cost 0.014 HR@10 on plain HSTU, in each listener's local time there is still no signal shared
+across listeners, and a personal time-of-day routine adds +0.0004 [−0.0005, +0.0012] on test.
+
+**TempoRec v1 did not beat plain HSTU.** Over 3 seeds it reaches 0.1928 ± 0.0048 against HSTU's
+0.2084 ± 0.0042 (−0.016). The gate trades discovery away: replays recover to HSTU's level, but
+new-track accuracy halves, and the gate is about as high before new tracks as before replays, so
+it can't tell when to switch.
+
+| Ablation ladder, seed 0 | HR@10 | Replays | New tracks |
+|---|---|---|---|
+| HSTU | 0.2130 | 0.2371 | 0.1370 |
+| + artist | 0.1950 | 0.2208 | 0.1134 |
+| + time-of-day embeddings | 0.1975 | 0.2221 | 0.1199 |
+| + repeat-or-explore gate | 0.1959 | 0.2368 | 0.0670 |
+| Full TempoRec v1 | 0.1894 | 0.2309 | 0.0586 |
+
+Each "+" row adds to HSTU + artist. Without the artist feature, time embeddings and the gate each
+still cost about 0.013.
+
+**Looking past HSTU's last 200 plays: TempoRec v2 (RQ3).** Only 32% of next plays are in HSTU's
+last 200 plays, but 76% are tracks the listener played at some point. A full-history bonus that is
+always on helps replays but pushes new tracks down; the switch keeps the replay gain and lifts new
+tracks above HSTU.
+
+| HR@10, mean of HSTU seeds 0, 1 and 2 | HR@10 | Replays | New tracks |
+|---|---|---|---|
+| HSTU | 0.2084 | 0.233 | 0.132 |
+| Full-history bonus, always on | 0.2227 | 0.256 | 0.117 |
+| **TempoRec v2 (switched)** | **0.2318 ± 0.0031** | **0.258** | **0.148** |
+| Ceiling: perfect "played before?" | 0.2463 | 0.268 | 0.179 |
+| Ceiling: perfect "in last 200?" | 0.2855 | – | – |
+
+TempoRec v2 beats HSTU on every seed: +0.022 [0.019, 0.025], +0.021 [0.018, 0.024] and +0.027
+[0.023, 0.032] HR@10 (95% intervals over listeners), +0.023 ± 0.003 on average (+11%). The switch
+alone, against the same bonuses always on, adds +0.006 to +0.011 on each seed.
+
+![TempoRec v2 on replays and new tracks](figures/repeat_switch.png)
+
+**What the results say about our three questions**
+
+| Question | Answer | Evidence (Last.fm HR@10) |
+|---|---|---|
+| RQ1 · HSTU vs older models and baselines | Yes, HSTU is best | 0.208 vs SASRec 0.178, frequency + recency 0.118, recently played 0.110 |
+| RQ2 · Does time attention matter more for music? | No, more for movies | Without it: −0.008 on Last.fm, −0.022 on MovieLens-1M |
+| RQ3 · Do music-specific additions help? | Not the trained parts; yes, the v2 switch | v1: −0.016 over 3 seeds; time of day adds nothing. v2: +0.023 over 3 seeds |
+
+HSTU is the best model on music, but it can't see past its last 200 plays. A learned
+repeat-or-explore switch over the full history fixes that, and both replays and new tracks improve.
+
+## Limitations and future scope
+
+**Limitations**
+
+- TempoRec v2 re-ranks a frozen HSTU and uses hand-designed features.
+- ID-based models can't score unseen tracks, so 27% of raw test listens were excluded.
+- Last.fm 1K ends in 2009 and has 992 mostly heavy listeners; a listener today matches under 10%
+  of their plays to the catalog.
+- Time features use UTC; local time was tested afterwards and showed no usable signal either.
+
+**Future scope**
+
+- Train the switch inside the network, end to end (`src/switch_net.py` is a first version).
+- Newer data: ListenBrainz dumps (CC0, real timestamps), since LFM-1b and LFM-2b were withdrawn.
+- A gate trained with an explicit signal for new tracks, so it learns when to explore.
+- Content features for unseen tracks, and public deployment on Streamlit Community Cloud.
+
+## Setup and reproduction
+
+```bash
+conda create -n temporec python=3.11 -y && conda activate temporec
+pip install -r requirements.txt
+python -m pytest -q
+bash scripts/download_data.sh          # Last.fm 1K and MovieLens-1M into data/raw
+```
+
+[docs/HOW_TO_RUN.md](docs/HOW_TO_RUN.md) lists every command in order: building the Last.fm data,
+the MovieLens-1M reproduction, the Last.fm baselines and models, TempoRec v1 and v2, the analyses
+and the results tables. The result files are committed, so the tables can be rebuilt without
+retraining anything:
+
+```bash
+python src/make_tables.py              # prints the tables and writes results/tables.md
+```
+
+## Repository layout
+
+```text
+src/          all code (run from the repo root: python src/<script>.py)
+demo/         live demo app (Streamlit)
+tests/        pytest unit tests (python -m pytest)
+jobs/         Slurm job scripts for the Zaratan cluster
+scripts/      data download
+exploration/  first pass of the data pipeline, kept for the record
+docs/         proposal, how to run, Zaratan run log
+results/      result files of every reported run, and the tables
+figures/      figures for the report and slides
+data/, logs/  datasets, checkpoints and training logs, never committed
+```
+
+| Part | Files in `src/` |
+|---|---|
+| Data | `prepare_lastfm.py`, `split_lastfm.py`, `lastfm_data.py`, `dataset_figures.py` |
+| Models | `models.py` (builders), `temporec.py` (TempoRec v1), `repeat_switch.py` (TempoRec v2), `switch_net.py` (the switch as a neural network, experimental) |
+| Training | `train_movielens.py`, `train_lastfm.py`, `train_temporec.py`, `train_noartist.py` |
+| Evaluation and baselines | `evaluation.py`, `next_track_eval.py`, `next_track.py`, `baselines.py`, `next_track_baselines.py`, `freq_recency.py` |
+| Analyses and tables | `repeat_analysis.py`, `local_time.py`, `plot_repeat.py`, `make_tables.py` |
+| Utilities | `checkpoint.py` (crash-safe writes), `load_checkpoint.py` (load trained models), `demo.py` (command-line demo) |
+
+Branches: `main` <- `final` <- `interim` <- `tr/*`. All work lands through PRs.
+
 ## References
 
 1. W.-C. Kang, J. McAuley, *Self-Attentive Sequential Recommendation*, ICDM 2018.
@@ -239,3 +300,26 @@ without one, the other two modes still work. Checkpoints are never committed.
 7. W. Krichene, S. Rendle, *On Sampled Metrics for Item Recommendation*, KDD 2020.
 8. F. Sun et al., *BERT4Rec: Sequential Recommendation with Bidirectional Encoder Representations from Transformer*, CIKM 2019.
 9. V.-A. Tran, G. Salha-Galvan, B. Sguerra, R. Hennequin, *Transformers Meet ACT-R: Repeat-Aware and Sequential Listening Session Recommendation*, RecSys 2024. [arXiv:2408.16578](https://arxiv.org/abs/2408.16578).
+10. P. Ren, Z. Chen, J. Li, Z. Ren, J. Ma, M. de Rijke, *RepeatNet: A Repeat Aware Neural Recommendation Machine for Session-based Recommendation*, AAAI 2019.
+11. A. Anderson, R. Kumar, A. Tomkins, S. Vassilvitskii, *The Dynamics of Repeat Consumption*, WWW 2014.
+
+## Development log
+
+One issue, branch and PR per sub-task; the Status column is filled in automatically after every
+merge into `interim`. Tracking issue [`[TR-0]`](https://github.com/SanjanaK1801/temporec/issues/1).
+
+<!-- status:start -->
+| ID | Sub-task | What is delivered | Status |
+|---|---|---|---|
+| TR-01 | Repository scaffold and conventions | This repo, pinned environment, README and proposal | Merged 2026-12-02 ([#12](https://github.com/SanjanaK1801/temporec/pull/12)), 3/3 done |
+| TR-02 | Zaratan environment and job scripts | Conda env on Zaratan, GPU check and training job scripts | Merged 2026-12-02 ([#13](https://github.com/SanjanaK1801/temporec/pull/13)), 0/3 done |
+| TR-03 | Last.fm pipeline and time split | Cleaned Last.fm 1K, 80/10/10 time split, dataset statistics and figures | Merged 2026-12-02 ([#14](https://github.com/SanjanaK1801/temporec/pull/14)), 0/6 done |
+| TR-04 | Evaluation module and simple baselines | Shared `evaluate()` (HR, recall, NDCG, coverage at 10), most-popular and recently-played baselines, unit tests | Merged 2026-12-02 ([#15](https://github.com/SanjanaK1801/temporec/pull/15)), 2/2 done |
+| TR-05 | Model builders and per-epoch logging | SASRec, BERT4Rec, HSTU, HSTU-large, TempoRec builders; per-epoch loss logs; early stopping | Merged 2026-12-02 ([#16](https://github.com/SanjanaK1801/temporec/pull/16)), 4/4 done |
+| TR-06 | MovieLens-1M reproduction | SASRec, BERT4Rec, HSTU, HSTU-large, HSTU + genre and HSTU without time attention, 3 seeds, compared with the paper and RecTools numbers | Merged 2026-12-02 ([#17](https://github.com/SanjanaK1801/temporec/pull/17)), 4/4 done |
+| TR-07 | Last.fm training and baselines | Most popular, recently played, SASRec, HSTU and HSTU without time attention on Last.fm, 3 seeds, replays and new tracks | Merged 2026-12-02 ([#18](https://github.com/SanjanaK1801/temporec/pull/18)), 0/4 done |
+| TR-08 | TempoRec v1 on Last.fm | Time embeddings and a repeat-or-explore gate inside HSTU, with ablations | Merged 2026-12-02 ([#19](https://github.com/SanjanaK1801/temporec/pull/19)), 7/7 done |
+| TR-09 | Epoch curves and results tables | Loss-by-epoch figures for every run and the results tables | In progress ([#20](https://github.com/SanjanaK1801/temporec/pull/20), draft), 0/3 done |
+| TR-13 | Live demo app | Streamlit demo of HSTU and TempoRec v2 for a Last.fm username, a new listener or a dataset listener | In progress ([#26](https://github.com/SanjanaK1801/temporec/pull/26)) |
+| TR-20 | Repeat analyses and TempoRec v2 | Frequency + recency baseline, replay analysis, TempoRec v2 on 3 HSTU seeds, local time of day | In progress ([#26](https://github.com/SanjanaK1801/temporec/pull/26)) |
+<!-- status:end -->

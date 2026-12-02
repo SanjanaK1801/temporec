@@ -1,3 +1,8 @@
+"""Load the split Last.fm 1K data as one time-ordered sequence per listener, and draw the test listens.
+
+The data folder is LASTFM_DATA, or data/processed_v2/lastfm (what src/prepare_lastfm.py and
+src/split_lastfm.py write in docs/HOW_TO_RUN.md).
+"""
 import os
 import argparse
 import numpy as np
