@@ -320,6 +320,6 @@ merge into `interim`. Tracking issue [`[TR-0]`](https://github.com/SanjanaK1801/
 | TR-07 | Last.fm training and baselines | Most popular, recently played, SASRec, HSTU and HSTU without time attention on Last.fm, 3 seeds, replays and new tracks | Merged 2026-12-02 ([#18](https://github.com/SanjanaK1801/temporec/pull/18)), 0/4 done |
 | TR-08 | TempoRec v1 on Last.fm | Time embeddings and a repeat-or-explore gate inside HSTU, with ablations | Merged 2026-12-02 ([#19](https://github.com/SanjanaK1801/temporec/pull/19)), 7/7 done |
 | TR-09 | Epoch curves and results tables | Loss-by-epoch figures for every run and the results tables | In progress ([#20](https://github.com/SanjanaK1801/temporec/pull/20), draft), 0/3 done |
-| TR-13 | Live demo app | Streamlit demo of HSTU and TempoRec v2 for a Last.fm username, a new listener or a dataset listener | In progress ([#26](https://github.com/SanjanaK1801/temporec/pull/26)) |
-| TR-20 | Repeat analyses and TempoRec v2 | Frequency + recency baseline, replay analysis, TempoRec v2 on 3 HSTU seeds, local time of day | In progress ([#26](https://github.com/SanjanaK1801/temporec/pull/26)) |
+| TR-13 | Live demo app | Streamlit demo of HSTU and TempoRec v2 for a Last.fm username, a new listener or a dataset listener | Merged 2026-12-02 ([#26](https://github.com/SanjanaK1801/temporec/pull/26)) |
+| TR-20 | Repeat analyses and TempoRec v2 | Frequency + recency baseline, replay analysis, TempoRec v2 on 3 HSTU seeds, local time of day | Not started |
 <!-- status:end -->
