@@ -1,4 +1,4 @@
-"""Who gains from TempoRec's repeat-or-explore gate? Accuracy and the gate by how much people replay (TR-10).
+"""Who gains from TempoRec's repeat-or-explore gate? Accuracy and the gate by how much people replay (TR-20).
 
 Scores the same 62,733 Last.fm test listens with four methods, all from the last 200 plays before
 each listen: recently played (TR-07's recent_topk), frequency + recency (freq_recency.py, its

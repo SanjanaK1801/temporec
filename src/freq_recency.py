@@ -1,4 +1,4 @@
-"""Frequency-and-recency baseline for Last.fm next-track prediction (TR-10).
+"""Frequency-and-recency baseline for Last.fm next-track prediction (TR-20).
 
 A stronger repeat baseline than "recently played": every track in the listener's last 200 plays
 gets, for each of its plays,
