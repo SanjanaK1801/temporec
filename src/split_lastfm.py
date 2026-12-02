@@ -1,66 +1,85 @@
+"""Split the cleaned Last.fm 1K listens into train, validation and test by time (TR-03, data and eval).
+
+Usage:
+    python src/split_lastfm.py --data data/processed/lastfm
+
+Reads interactions.parquet (from prepare_lastfm.py) and writes train.parquet, val.parquet,
+test.parquet and split.json to the same folder.
+
+How the split works:
+- Two cutoffs for everyone, at the 80% and 90% points of all listen times (--val-frac and
+  --test-frac, 0.1 each). Train is everything before the first cutoff, validation is between the
+  two, test is everything from the second one on. This is how the interim report's split was
+  made too; on our cleaned data the cutoffs land at 2008-10-10 17:56 and 2009-01-29 22:44.
+- Validation and test only keep listens a model can score: tracks and users that show up in
+  train. Users who start listening after the first cutoff are left out.
+- Validation is there for early stopping, test is only looked at for the final numbers.
+"""
+import argparse
 import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
-PROC = "/scratch/zt1/project/msml612/shared/next_song_prediction/data/processed"
-TRAIN_FRAC, VAL_FRAC = 0.80, 0.10
-lines = []
+from checkpoint import write_json, write_parquet
 
-def log(msg):
-    print(msg, flush=True)
-    lines.append(msg)
 
-df = pd.read_parquet(f"{PROC}/interactions_full.parquet")
-log(f"Loaded {len(df):,} events")
+def time_split(df: pd.DataFrame, val_frac: float, test_frac: float):
+    # Cut on whole seconds, the same way the interim report's split did.
+    seconds = (df["datetime"] - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1)
+    c1, c2 = (pd.Timestamp(int(np.quantile(seconds, q)), unit="s")
+              for q in (1 - val_frac - test_frac, 1 - test_frac))
+    train = df[df["datetime"] < c1]
+    val = df[(df["datetime"] >= c1) & (df["datetime"] < c2)]
+    test = df[df["datetime"] >= c2]
+    known = train["user_id"].unique(), train["item_id"].unique()
+    val = val[val["user_id"].isin(known[0]) & val["item_id"].isin(known[1])]
+    test = test[test["user_id"].isin(known[0]) & test["item_id"].isin(known[1])]
+    return train, val, test, (c1, c2)
 
-# drop the stray 2010 and 2013 timestamps
-limit = int(pd.Timestamp("2010-01-01", tz="UTC").timestamp())
-n_bad = int((df["timestamp"] >= limit).sum())
-df = df[df["timestamp"] < limit].reset_index(drop=True)
-log(f"Dropped {n_bad} events dated 2010 or later; {len(df):,} remain")
 
-# replay flag: has this user played this track earlier?
-# (data is sorted by user_id, timestamp)
-df["is_replay"] = df.groupby(["user_id", "item_id"]).cumcount() > 0
+def first_time_share(part: pd.DataFrame, history: pd.DataFrame) -> float:
+    """Share of listens in `part` that are tracks the user never played in `history` (the "discovery" part)."""
+    if not len(part):
+        return 0.0
+    seen = history[["user_id", "item_id"]].drop_duplicates()
+    return float(part.merge(seen, how="left", indicator=True)["_merge"].eq("left_only").mean())
 
-# global time cutoffs
-ts = df["timestamp"].to_numpy()
-c1 = int(np.quantile(ts, TRAIN_FRAC))
-c2 = int(np.quantile(ts, TRAIN_FRAC + VAL_FRAC))
 
-def fmt(t):
-    return str(pd.to_datetime(t, unit="s", utc=True))
+def main(argv=None) -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--data", default="data/processed/lastfm")
+    p.add_argument("--val-frac", type=float, default=0.1)
+    p.add_argument("--test-frac", type=float, default=0.1)
+    args = p.parse_args(argv)
 
-log(f"Train/val cutoff: {fmt(c1)}")
-log(f"Val/test cutoff:  {fmt(c2)}")
+    data = Path(args.data)
+    df = pd.read_parquet(data / "interactions.parquet")
+    train, val, test, (c1, c2) = time_split(df, args.val_frac, args.test_frac)
+    write_parquet(train, data / "train.parquet")
+    write_parquet(val, data / "val.parquet")
+    write_parquet(test, data / "test.parquet")
 
-train = df[df["timestamp"] < c1]
-val = df[(df["timestamp"] >= c1) & (df["timestamp"] < c2)]
-test = df[df["timestamp"] >= c2]
+    summary = {
+        "val_cutoff": str(c1),
+        "test_cutoff": str(c2),
+        "val_frac": args.val_frac,
+        "test_frac": args.test_frac,
+        "train_events": int(len(train)),
+        "val_events": int(len(val)),
+        "test_events": int(len(test)),
+        "train_users": int(train["user_id"].nunique()),
+        "val_users": int(val["user_id"].nunique()),
+        "test_users": int(test["user_id"].nunique()),
+        "val_first_time_share": first_time_share(val, train),
+        "test_first_time_share": first_time_share(test, pd.concat([train, val])),
+    }
+    write_json(summary, data / "split.json")
+    print(json.dumps(summary, indent=2))
+    if summary["test_users"] < 200:
+        print("WARNING: fewer than 200 test users; consider a larger --test-frac")
 
-train_items = set(train["item_id"].unique())
 
-log("\n== Split table ==")
-for name, part in [("train", train), ("val", val), ("test", test)]:
-    unseen = (~part["item_id"].isin(train_items)).mean()
-    log(f"{name}: {len(part):,} events ({len(part)/len(df):.1%}), "
-        f"{part.user_id.nunique():,} users, "
-        f"{part.item_id.nunique():,} tracks, "
-        f"replay share {part.is_replay.mean():.1%}, "
-        f"events with track not in train {unseen:.1%}")
-
-log(f"\nTracks in train: {len(train_items):,} of "
-    f"{df.item_id.nunique():,} total tracks")
-
-cols = ["user_id", "item_id", "artist_id", "timestamp"]
-train[cols].to_parquet(f"{PROC}/train.parquet", index=False)
-val[cols].to_parquet(f"{PROC}/val.parquet", index=False)
-test[cols].to_parquet(f"{PROC}/test.parquet", index=False)
-
-with open(f"{PROC}/split_cutoffs.json", "w") as f:
-    json.dump({"train_val_cutoff": c1, "val_test_cutoff": c2,
-               "train_val_cutoff_utc": fmt(c1),
-               "val_test_cutoff_utc": fmt(c2)}, f, indent=2)
-with open(f"{PROC}/split_stats_full.txt", "w") as f:
-    f.write("\n".join(lines))
-log("\nDone.")
+if __name__ == "__main__":
+    main()
