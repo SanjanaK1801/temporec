@@ -76,7 +76,6 @@ def plot_hours(local_time: dict, out: Path) -> None:
     ax.set_title("US listeners' plays by hour: the night trough moves from 11:00 UTC to 06:00 local",
                  fontsize=11, color=INK, loc="left")
     style(ax)
-    ax.legend(frameon=False, loc="upper center", fontsize=9)
     fig.tight_layout()
     fig.savefig(out)
     plt.close(fig)
