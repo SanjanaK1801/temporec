@@ -181,6 +181,8 @@ python src/dataset_figures.py
 
 # MovieLens-1M reproduction (compare with the HSTU paper): 5 models x 3 seeds, about 10 to 60 minutes per run on a laptop
 for s in 0 1 2; do for m in sasrec bert4rec hstu hstu_large temporec; do python src/train_movielens.py --model $m --seed $s; done; done
+# RQ2: HSTU without its relative time attention, 3 seeds (results rows hstu_notime)
+for s in 0 1 2; do python src/train_movielens.py --model hstu --no-time-attention --seed $s; done
 ```
 
 Last.fm training (TR-07) and the results tables and figures (TR-09) add their commands here.
