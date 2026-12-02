@@ -121,14 +121,8 @@ class LoadedModel:
     to_internal: pd.Series      # track key -> model id
     external: np.ndarray        # model id -> track key
     n_skip: int
-    has_gate: bool
     max_len: int = MAX_LEN      # the model's session_max_len
     switch: dict = None         # switch.json for TempoRec v2, else None
-
-    @property
-    def tunable(self) -> bool:
-        """Whether the familiar/new slider applies (TempoRec's gate or v2's switch)."""
-        return self.has_gate or self.switch is not None
 
 
 def load_model(name: str, ckpt_path: str, device: str = "cpu") -> LoadedModel:
@@ -137,8 +131,7 @@ def load_model(name: str, ckpt_path: str, device: str = "cpu") -> LoadedModel:
     id_map = model.data_preparator.item_id_map
     return LoadedModel(name=name, backbone=backbone, to_internal=id_map.to_internal,
                        external=np.asarray(id_map.external_ids, dtype=object),
-                       n_skip=model.data_preparator.n_item_extra_tokens,
-                       has_gate=bool(getattr(backbone, "repeat_gate", False)), max_len=model.session_max_len)
+                       n_skip=model.data_preparator.n_item_extra_tokens, max_len=model.session_max_len)
 
 
 def with_switch(lm: LoadedModel, switch_path) -> LoadedModel:
@@ -175,25 +168,19 @@ def make_batch(ids: np.ndarray, ts: np.ndarray, request_ts: int, device, max_len
 
 @torch.no_grad()
 def next_scores(lm: LoadedModel, history: pd.DataFrame, request_ts: int, repeat_weight: float = 1.0):
-    """(scores over the model's ids, gate or None, number of history tracks the model knows).
+    """(scores over the model's ids, number of history tracks the model knows).
 
-    repeat_weight scales TempoRec's repeat bonus: 0 = no bonus (explore), 1 = the trained model,
-    2 = twice the bonus (familiar)."""
+    repeat_weight scales TempoRec v2's repeat bonuses: 0 = none (plain HSTU), 1 = as fitted, 2 = twice."""
     known = history[history["key"].isin(lm.to_internal.index)]
     ids = lm.to_internal.reindex(known["key"]).to_numpy(dtype=np.int64)
     device = next(lm.backbone.parameters()).device
     batch = make_batch(ids, known["unix_ts"].to_numpy(dtype=np.int64), int(request_ts), device, lm.max_len)
-    scores, gate = score_next(lm.backbone, batch)
-    if gate is not None and repeat_weight != 1.0:
-        embs = lm.backbone.item_model.get_all_embeddings()
-        state = lm.backbone.encode_sessions(batch, embs)[:, -1:, :]
-        plain = lm.backbone.similarity_module(state, embs)[:, 0, :]
-        scores = plain + repeat_weight * (scores - plain)
+    scores, _ = score_next(lm.backbone, batch)
     scores = scores[0].float().clone()
     scores[: lm.n_skip] = float("-inf")
     if lm.switch is not None and len(ids):
         scores = apply_switch(lm, scores, ids, known["unix_ts"].to_numpy(dtype=np.int64), int(request_ts), repeat_weight)
-    return scores, (None if gate is None else float(gate[0])), len(known)
+    return scores, len(known)
 
 
 def apply_switch(lm: LoadedModel, scores, ids: np.ndarray, ts: np.ndarray, request_ts: int, repeat_weight: float = 1.0):
@@ -218,16 +205,16 @@ def apply_switch(lm: LoadedModel, scores, ids: np.ndarray, ts: np.ndarray, reque
 
 
 def recommend(lm: LoadedModel, history: pd.DataFrame, request_ts: int, k: int = 10, repeat_weight: float = 1.0):
-    """Top-k track keys for the next listen, the gate value and the number of known history tracks."""
-    scores, gate, n_known = next_scores(lm, history, request_ts, repeat_weight)
-    return list(lm.external[scores.topk(k).indices.cpu().numpy()]), gate, n_known
+    """Top-k track keys for the next listen and the number of known history tracks."""
+    scores, n_known = next_scores(lm, history, request_ts, repeat_weight)
+    return list(lm.external[scores.topk(k).indices.cpu().numpy()]), n_known
 
 
 def rank_of(lm: LoadedModel, history: pd.DataFrame, request_ts: int, target_key: str, repeat_weight: float = 1.0):
     """Rank of target_key among all tracks for the next listen (1 = best), or None if the model doesn't know it."""
     if target_key not in lm.to_internal.index:
         return None
-    scores, _, _ = next_scores(lm, history, request_ts, repeat_weight)
+    scores, _ = next_scores(lm, history, request_ts, repeat_weight)
     return int((scores > scores[int(lm.to_internal[target_key])]).sum()) + 1
 
 
@@ -264,8 +251,7 @@ def hit_check(models: dict, history: pd.DataFrame, n: int, repeat_weight: float 
         before, target = history.iloc[:idx], history.iloc[idx]
         row = {"track": target["key"], "replay": target["key"] in set(before.loc[before["in_catalog"], "key"])}
         for name, lm in models.items():
-            row[name] = rank_of(lm, before, int(target["unix_ts"]), target["key"],
-                                repeat_weight if lm.tunable else 1.0)
+            row[name] = rank_of(lm, before, int(target["unix_ts"]), target["key"], repeat_weight)
         row["recently played"] = recently_played_rank(before, target["key"])
         rows.append(row)
     return pd.DataFrame(rows)

@@ -2,10 +2,9 @@
 
     LASTFM_API_KEY=<your key> streamlit run demo/app.py
 
-Models: every demo/checkpoints/<name>/best.ckpt (copy a run's
-logs/lightning/<run>/version_*/checkpoints/best.ckpt there; a name containing "temporec" is shown as
-TempoRec v1, one containing "hstu" as HSTU). A switch.json next to an HSTU checkpoint (copy
-results/repeat_switch/hstu_s<seed>/switch.json for that seed) adds TempoRec v2.
+Models: demo/checkpoints/hstu/best.ckpt (copy an HSTU run's
+logs/lightning/<run>/version_*/checkpoints/best.ckpt there) and, next to it, switch.json from
+results/repeat_switch/hstu_s<same seed>/ for TempoRec v2, HSTU re-ranked by the learned switch.
 Data: data/processed_v2/lastfm, or the folder in LASTFM_DATA.
 """
 import os
@@ -55,9 +54,7 @@ def lastfm_history(username, api_key):
 
 
 def display_name(name):
-    if name.endswith("+switch"):
-        return "TempoRec v2"
-    return "TempoRec v1" if "temporec" in name else ("HSTU" if "hstu" in name else name)
+    return "TempoRec v2" if name.endswith("+switch") else ("HSTU" if "hstu" in name else name)
 
 
 def fmt_rank(r):
@@ -98,15 +95,15 @@ with st.sidebar:
     use_now = st.toggle("Now (UTC)", value=True, key="use_now")
     hour = st.slider("Hour of day (UTC)", 0, 23, 20, disabled=use_now, key="hour")
     weekday = st.selectbox("Day of week", WEEKDAYS, index=4, disabled=use_now, key="weekday")
-    st.header("TempoRec")
+    st.header("TempoRec v2")
     repeat_weight = st.slider("Familiar ← → new", 0.0, 2.0, 1.0, 0.25, key="repeat_weight",
-                              help="Scales TempoRec's repeat bonuses (v1's gate, v2's switched bonuses): "
-                                   "0 = no bonus for past plays, 1 = as trained, 2 = twice the bonus.")
+                              help="Scales TempoRec v2's repeat bonuses: 0 = none (plain HSTU), "
+                                   "1 = as fitted, 2 = twice the bonus.")
     repeat_weight = 2.0 - repeat_weight  # slider runs from familiar (left) to new (right)
 
 request_ts = dc.utc_request_time() if use_now else dc.utc_request_time(hour, WEEKDAYS.index(weekday))
 
-history = None
+history, actual = None, None
 if mode == "Last.fm username":
     c1, c2 = st.columns([2, 2])
     username = c1.text_input("Last.fm username", key="username", placeholder="e.g. rj")
@@ -154,11 +151,11 @@ else:
     h = full.iloc[:target]  # every earlier listen, as in the evaluation; models read the last 200
     history = pd.DataFrame({"key": h["item_id"].values, "unix_ts": (h["datetime"].astype("int64") // 10**9).values,
                             "in_catalog": True})
-    nxt = full.iloc[target]["item_id"]
-    st.write(f"Actual next track: **{catalog.title(nxt)}** · {catalog.artist.get(nxt, '')}")
+    nxt = actual = full.iloc[target]["item_id"]
+    st.success(f"Actual next track (from the data): **{catalog.title(nxt)}** · {catalog.artist.get(nxt, '')}")
     if use_now:  # for a dataset listener, "now" is the moment of that listen
         request_ts = int(full.iloc[target]["datetime"].value // 10**9)
-    ranks = [f"**{display_name(n)}** {fmt_rank(dc.rank_of(lm, history, request_ts, nxt, repeat_weight if lm.tunable else 1.0))}"
+    ranks = [f"**{display_name(n)}** {fmt_rank(dc.rank_of(lm, history, request_ts, nxt, repeat_weight))}"
              for n, lm in models.items()]
     ranks.append(f"**Recently played** {fmt_rank(dc.recently_played_rank(history, nxt))}")
     st.write("Rank of the actual next track: " + " · ".join(ranks))
@@ -182,19 +179,17 @@ with left:
 with right:
     columns = st.columns(len(models) + 1)
     for col, (name, lm) in zip(columns, models.items()):
-        recs, gate, n_known = dc.recommend(lm, history, request_ts,
-                                           repeat_weight=repeat_weight if lm.tunable else 1.0)
+        recs, n_known = dc.recommend(lm, history, request_ts, repeat_weight=repeat_weight)
         with col:
             st.subheader(display_name(name))
             caption = f"{n_known} history tracks known to this model"
             if lm.switch is not None:
                 caption += " · HSTU re-ranked by a repeat-or-explore switch over the whole history"
-            if gate is not None:
-                caption += f" · gate {gate:.2f} (higher = favours replays)"
             st.caption(caption)
             for i, key in enumerate(recs, 1):
                 tag = "replay" if key in played else "new"
-                st.markdown(f"{i}. **{catalog.title(key)}** · {catalog.artist.get(key, '')} `{tag}`")
+                hit = " ✅ **actual next**" if key == actual else ""
+                st.markdown(f"{i}. **{catalog.title(key)}** · {catalog.artist.get(key, '')} `{tag}`{hit}")
             with st.expander("Why these?"):
                 for key in recs[:5]:
                     because = dc.closest_history_track(lm, key, list(played))
@@ -204,4 +199,5 @@ with right:
         st.subheader("Recently played")
         st.caption("Baseline: your 10 most recent different tracks")
         for i, key in enumerate(dc.recently_played(history), 1):
-            st.markdown(f"{i}. **{catalog.title(key)}** · {catalog.artist.get(key, '')} `replay`")
+            hit = " ✅ **actual next**" if key == actual else ""
+            st.markdown(f"{i}. **{catalog.title(key)}** · {catalog.artist.get(key, '')} `replay`{hit}")

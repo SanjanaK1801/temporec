@@ -72,20 +72,22 @@ def test_recently_played_rank_only_counts_the_top_k():
     assert dc.recently_played_rank(h, "t11") == 1 and dc.recently_played_rank(h, "t0") is None
 
 
-def test_recommend_and_rank_agree_and_the_slider_moves_replays(tmp_path):
-    model = fit(tmp_path, time_embeddings=True, repeat_gate=True)
+def loaded(model):
     id_map = model.data_preparator.item_id_map
-    lm = dc.LoadedModel("temporec", model.lightning_model.torch_model.eval(), id_map.to_internal,
-                        np.asarray(id_map.external_ids, dtype=object), model.data_preparator.n_item_extra_tokens, True,
-                        max_len=model.session_max_len)
-    history = pd.DataFrame({"key": ["t1", "t2", "t1", "t3"], "unix_ts": [0, 600, 1200, 1800], "in_catalog": True})
-    recs, gate, n_known = dc.recommend(lm, history, 2400)
-    assert len(recs) == 10 and n_known == 4 and 0 <= gate <= 1
-    assert dc.rank_of(lm, history, 2400, recs[0]) == 1
-    assert dc.rank_of(lm, history, 2400, "not a track") is None
-    replays = [sum(r in {"t1", "t2", "t3"} for r in dc.recommend(lm, history, 2400, repeat_weight=w)[0]) for w in (0, 10)]
-    assert replays[1] >= replays[0]
+    return dc.LoadedModel("hstu", model.lightning_model.torch_model.eval(), id_map.to_internal,
+                          np.asarray(id_map.external_ids, dtype=object), model.data_preparator.n_item_extra_tokens,
+                          max_len=model.session_max_len)
 
+
+HISTORY = pd.DataFrame({"key": ["t1", "t2", "t1", "t3"], "unix_ts": [0, 600, 1200, 1800], "in_catalog": True})
+
+
+def test_recommend_and_rank_agree(tmp_path):
+    lm = loaded(fit(tmp_path, time_embeddings=False, repeat_gate=False))
+    recs, n_known = dc.recommend(lm, HISTORY, 2400)
+    assert len(recs) == 10 and n_known == 4
+    assert dc.rank_of(lm, HISTORY, 2400, recs[0]) == 1
+    assert dc.rank_of(lm, HISTORY, 2400, "not a track") is None
 
 def fixed_switch(p_logit, l_hist):
     # p_window = p_ever = sigmoid(p_logit) whatever the history
@@ -96,17 +98,13 @@ def fixed_switch(p_logit, l_hist):
 
 
 def test_switch_lifts_past_tracks_when_a_replay_is_likely_and_sinks_them_otherwise(tmp_path):
-    model = fit(tmp_path, time_embeddings=False, repeat_gate=False)
-    id_map = model.data_preparator.item_id_map
-    lm = dc.LoadedModel("hstu", model.lightning_model.torch_model.eval(), id_map.to_internal,
-                        np.asarray(id_map.external_ids, dtype=object), model.data_preparator.n_item_extra_tokens, False,
-                        max_len=model.session_max_len)
-    history = pd.DataFrame({"key": ["t1", "t2", "t1", "t3"], "unix_ts": [0, 600, 1200, 1800], "in_catalog": True})
+    lm = loaded(fit(tmp_path, time_embeddings=False, repeat_gate=False))
     played = {"t1", "t2", "t3"}
     replay_likely = dataclasses.replace(lm, switch=fixed_switch(10.0, 100.0))
-    assert replay_likely.tunable
-    assert set(dc.recommend(replay_likely, history, 2400)[0][:3]) == played
+    assert set(dc.recommend(replay_likely, HISTORY, 2400)[0][:3]) == played
     explore = dataclasses.replace(lm, switch=fixed_switch(-10.0, 100.0))
-    assert not played & set(dc.recommend(explore, history, 2400)[0])
+    assert not played & set(dc.recommend(explore, HISTORY, 2400)[0])
     neutral = dataclasses.replace(lm, switch=fixed_switch(0.0, 100.0))  # p = 0.5: no bonus, HSTU's order
-    assert dc.recommend(neutral, history, 2400)[0] == dc.recommend(lm, history, 2400)[0]
+    assert dc.recommend(neutral, HISTORY, 2400)[0] == dc.recommend(lm, HISTORY, 2400)[0]
+    # the familiar/new slider at 0 turns the bonuses off
+    assert dc.recommend(replay_likely, HISTORY, 2400, repeat_weight=0)[0] == dc.recommend(lm, HISTORY, 2400)[0]
