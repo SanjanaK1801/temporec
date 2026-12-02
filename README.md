@@ -57,6 +57,8 @@ python src/dataset_figures.py
 
 # MovieLens-1M reproduction (compare with the HSTU paper)
 for m in hstu hstu_large sasrec; do sbatch jobs/train.sbatch src/train_movielens.py --model $m --seed 0; done
+# RQ2: HSTU without its relative time attention (results rows hstu_notime)
+sbatch jobs/train.sbatch src/train_movielens.py --model hstu --no-time-attention --seed 0
 
 # Last.fm 1K
 for m in popular recent sasrec hstu temporec; do sbatch jobs/train.sbatch src/train_lastfm.py --model $m --seed 0; done

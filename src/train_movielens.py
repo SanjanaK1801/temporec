@@ -44,6 +44,7 @@ def main() -> None:
     p.add_argument("--epochs", type=int, default=200, help="epoch cap; early stopping usually ends runs sooner")
     p.add_argument("--patience", type=int, default=10, help="stop after this many epochs without a higher val_hr@10")
     p.add_argument("--results", default="results/movielens.csv")
+    p.add_argument("--no-time-attention", action="store_true", help="switch off HSTU's relative time attention (RQ2)")
     args = p.parse_args()
 
     seed_everything(args.seed, workers=True)
@@ -58,8 +59,11 @@ def main() -> None:
     use_features = args.model == "temporec"
     dataset = Dataset.construct(train, item_features_df=genres if use_features else None,
                                 cat_item_features=["genre"] if use_features else ())
-    run = f"ml1m_{args.model}_s{args.seed}"
-    model = build_model(args.model, make_trainer_func("logs/lightning", run, args.epochs, args.patience), use_features)
+    name = args.model + ("_notime" if args.no_time_attention else "")
+    run = f"ml1m_{name}_s{args.seed}"
+    overrides = {"relative_time_attention": False} if args.no_time_attention else {}
+    model = build_model(args.model, make_trainer_func("logs/lightning", run, args.epochs, args.patience), use_features,
+                        **overrides)
 
     start = time.time()
     model.fit(dataset)
@@ -69,7 +73,7 @@ def main() -> None:
     context = get_context(test[[Columns.User, Columns.Datetime]]) if model.require_recommend_context else None
     reco = model.recommend(users=test[Columns.User].unique(), dataset=dataset, k=10,
                            filter_viewed=True, context=context)
-    row = {"dataset": "ml-1m", "model": args.model, "seed": args.seed,
+    row = {"dataset": "ml-1m", "model": name, "seed": args.seed,
            "max_epochs": args.epochs, "epochs_run": model.fit_trainer.current_epoch, "best_epoch": best_epoch,
            "patience": args.patience,
            "minutes": minutes, **evaluate(reco, test, train)}
