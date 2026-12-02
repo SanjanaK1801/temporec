@@ -4,6 +4,7 @@ logs/
 lightning_logs/
 results/debug*.csv
 *.ckpt
+demo/checkpoints/
 *.tmp
 *.lock
 
@@ -17,3 +18,7 @@ __pycache__/
 .DS_Store
 .vscode/
 .idea/
+
+# virtual environments
+venv/
+venv_data/
