@@ -145,7 +145,8 @@ def main() -> None:
             share = np.bincount((t[ev] % DAY) // 3600, minlength=24) / max(ev.sum(), 1)
             out["hour_of_day"][f"{group}_{clock}"] = {"peak_hour": int(share.argmax()), "trough_hour": int(share.argmin()),
                                                       "share_03_07": float(share[3:7].sum()),
-                                                      "min_max_ratio": float(share.min() / share.max())}
+                                                      "min_max_ratio": float(share.min() / share.max()),
+                                                      "share_by_hour": share.round(5).tolist()}
     print(json.dumps(out["hour_of_day"]), flush=True)
 
     # 2. cross-listener transfer
