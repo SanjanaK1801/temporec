@@ -20,6 +20,10 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = os.environ.get("LASTFM_DATA", str(ROOT / "data/processed_v2/lastfm"))
 CHECKPOINTS = Path(__file__).resolve().parent / "checkpoints"
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+# The dataset listener the app opens on, and which of their test listens it predicts: the real next
+# track (wig 12, odd nosdam) was played 160 times but not in the last 200 plays, so HSTU ranks it
+# 100th and TempoRec v2 3rd. Other listeners are predicted at their 50th test listen.
+DEMO_LISTENER, DEMO_LISTEN, DEFAULT_LISTEN = "user_000117", 9, 50
 
 st.set_page_config(page_title="TempoRec demo", layout="wide")
 
@@ -89,8 +93,8 @@ if not models:
 
 with st.sidebar:
     st.header("Listener")
-    mode = st.radio("Whose listening history?", ["Last.fm username", "New listener: pick artists",
-                                                 "Last.fm 1K listener (dataset)"], key="mode")
+    mode = st.radio("Whose listening history?", ["Last.fm 1K listener (dataset)", "Last.fm username",
+                                                 "New listener: pick artists"], key="mode")
     st.header("Time of the request")
     use_now = st.toggle("Now (UTC)", value=True, key="use_now")
     hour = st.slider("Hour of day (UTC)", 0, 23, 20, disabled=use_now, key="hour")
@@ -139,14 +143,15 @@ elif mode == "New listener: pick artists":
     if artists:
         history = dc.history_from_artists(artists, catalog, request_ts)
 else:
-    user = st.selectbox("Listener from Last.fm 1K (test period, 2009)", dataset_users(), key="dataset_user")
+    users = dataset_users()
+    user = st.selectbox("Listener from Last.fm 1K (test period, 2009)", users, key="dataset_user",
+                        index=users.index(DEMO_LISTENER) if DEMO_LISTENER in users else 0)
     full = dataset_history(user)
     test_pos = full.index[full["test"]].to_numpy()
     if len(test_pos) < 2:
         st.info("This listener has too few test listens; pick another.")
         st.stop()
-    position = st.slider("Recommend after this many of their test listens", 1, len(test_pos) - 1,
-                         min(50, len(test_pos) - 1), key="position")
+    position = DEMO_LISTEN if user == DEMO_LISTENER else min(DEFAULT_LISTEN, len(test_pos) - 1)
     target = test_pos[position]
     h = full.iloc[:target]  # every earlier listen, as in the evaluation; models read the last 200
     history = pd.DataFrame({"key": h["item_id"].values, "unix_ts": (h["datetime"].astype("int64") // 10**9).values,

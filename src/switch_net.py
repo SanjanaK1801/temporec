@@ -14,6 +14,9 @@ gives p_window and p_ever, and
 with w_win and one w_tau per decay (7, 30 and 365 days) learned. The history term is kept for each
 listen's --top-k tracks with the most 365-day-decayed plays (tracks outside get a negligible bonus).
 An auxiliary loss (--aux-weight) also fits p_window and p_ever to what was actually played.
+--fixed-bonus <switch.json> sets w_win and w_tau to repeat_switch.py's chosen l_win, l_hist and tau
+and keeps them fixed, so only the switch is learned. Learned freely, the weights keep growing:
+boosting every old track lowers the loss even when it doesn't rank the right one first.
 
 Training listens come from the validation period, which HSTU never trained on: up to
 --train-per-user per listener, split by listener into a fitting set and an early-stopping set
@@ -23,6 +26,14 @@ Training listens come from the validation period, which HSTU never trained on: u
 exists, against repeat_switch.py's version.
 
     python src/switch_net.py --checkpoint <hstu best.ckpt> --out results/switch_net/hstu_s0 --seed 0
+
+The reported runs (results/switch_net/hstu_s*) fix the bonus sizes and weight the auxiliary loss 1,
+the better of 0.1, 1 and 10 on seed 0's early-stopping listens (results/switch_net/aux_weight_s0):
+
+    python src/switch_net.py --checkpoint <hstu best.ckpt> --seed 0 --out results/switch_net/hstu_s0 \
+        --fixed-bonus results/repeat_switch/hstu_s0/switch.json --aux-weight 1 \
+        --repeat-switch results/repeat_switch/hstu_s0/per_target.csv.gz \
+        --train-per-user 40 --top-k 512 --batch-size 64 --epochs 10 --patience 2
 
 Writes summary.json, epochs.csv, per_target.csv.gz and switch_net.pt to --out.
 """
@@ -100,6 +111,16 @@ class SwitchNet(nn.Module):
         return out.scatter_add(1, hist_cols.clamp(min=0), bonus), logits
 
 
+def fix_bonus(net: SwitchNet, chosen: dict) -> None:
+    """Set the bonus weights to repeat_switch.py's chosen l_win, l_hist and tau (switch.json) and freeze them."""
+    with torch.no_grad():
+        net.w_window.fill_(chosen["l_win"])
+        net.w_hist.zero_()
+        net.w_hist[TAUS.index(chosen["tau_s"])] = chosen["l_hist"]
+    net.w_window.requires_grad_(False)
+    net.w_hist.requires_grad_(False)
+
+
 def hstu_forward(backbone, x, ts, n_skip: int):
     """HSTU's state at the last position [B, d] and its scores for every track [B, N] (extra tokens dropped)."""
     embs = backbone.item_model.get_all_embeddings()
@@ -174,6 +195,7 @@ def main() -> None:
     p.add_argument("--top-k", type=int, default=1024)
     p.add_argument("--hidden", type=int, default=64)
     p.add_argument("--aux-weight", type=float, default=0.1)
+    p.add_argument("--fixed-bonus", default=None, help="repeat_switch.py switch.json whose bonus sizes to keep fixed")
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--finetune-hstu", action="store_true")
     p.add_argument("--hstu-lr", type=float, default=1e-5)
@@ -216,7 +238,9 @@ def main() -> None:
 
     net = SwitchNet(backbone.item_model.get_all_embeddings().shape[1], len(SWITCH_FEATURES), len(TAUS),
                     args.hidden).to(args.device)
-    groups = [{"params": net.parameters(), "lr": args.lr}]
+    if args.fixed_bonus:
+        fix_bonus(net, json.load(open(args.fixed_bonus)))
+    groups = [{"params": [q for q in net.parameters() if q.requires_grad], "lr": args.lr}]
     if args.finetune_hstu:
         groups.append({"params": backbone.parameters(), "lr": args.hstu_lr})
     opt = torch.optim.AdamW(groups, weight_decay=0.0)
@@ -276,7 +300,7 @@ def main() -> None:
     per.to_csv(out / "per_target.csv.gz", index=False)
     summary = {"listens": {"fit": len(fit.targets), "early_stopping": len(stop.targets), "test": len(test)},
                "best_stop_hr@10": best, "stop_hr@10_hstu": float(base_stop), "epochs_run": len(log),
-               "finetune_hstu": args.finetune_hstu,
+               "finetune_hstu": args.finetune_hstu, "fixed_bonus": args.fixed_bonus, "aux_weight": args.aux_weight,
                "test_auc": {"p_window": auc(p_test[:, 0], test_l.y_window), "p_ever": auc(p_test[:, 1], test_l.y_ever)},
                "test": {}}
     for name, h in (("hstu", hit_hstu), ("switch_net", hit_net)):

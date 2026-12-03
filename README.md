@@ -110,6 +110,9 @@ score = z(HSTU) + λ_win  · (2·p_window − 1) · [track is in the last 200 pl
 - **Why it can explore:** below 0.5 a bonus becomes a penalty, so old tracks drop when a listener
   is about to try something new. λ and τ are fitted on validation listens only, and the test set
   is scored once.
+- **As a neural network** (`src/switch_net.py`): an MLP on HSTU's hidden state and the same 9
+  features gives `p_window` and `p_ever`, trained with the next-track loss plus a loss on the two
+  labels, with HSTU frozen and the bonus sizes fixed at v2's.
 
 ## Live demo
 
@@ -129,6 +132,8 @@ cp logs/lightning/<hstu run>/version_*/checkpoints/best.ckpt demo/checkpoints/hs
 cp results/repeat_switch/hstu_s0/switch.json demo/checkpoints/hstu/   # TempoRec v2, for the HSTU seed copied above
 LASTFM_API_KEY=<key> streamlit run demo/app.py
 ```
+
+![The demo on a Last.fm 1K test listener: the real next track is ranked 100th by HSTU and 3rd by TempoRec v2](figures/demo_screenshot.png)
 
 A Last.fm API key is free at [last.fm/api/account/create](https://www.last.fm/api/account/create);
 without one, the other two modes still work. Checkpoints are never committed.
@@ -215,6 +220,13 @@ TempoRec v2 beats HSTU on every seed: +0.022 [0.019, 0.025], +0.021 [0.018, 0.02
 [0.023, 0.032] HR@10 (95% intervals over listeners), +0.023 ± 0.003 on average (+11%). The switch
 alone, against the same bonuses always on, adds +0.006 to +0.011 on each seed.
 
+The switch also works as a trained network. The neural switch reaches 0.2292 ± 0.0076 over the
+three seeds, beating HSTU on every seed (+0.021 ± 0.004); it matches v2 on seeds 0 and 1 and is
+0.010 lower on seed 2. Its auxiliary-loss weight (1) was chosen among 0.1, 1 and 10 on seed 0's
+early-stopping listens. Learning the bonus sizes as well fails: they grow every epoch, because
+boosting every old track lowers the next-track loss, and HR@10 falls to 0.184 on seed 0 with
+new-track accuracy at 0.072 (`results/switch_net/learned_bonus_s0`).
+
 ![TempoRec v2 on replays and new tracks](figures/repeat_switch.png)
 
 **What the results say about our three questions**
@@ -223,7 +235,7 @@ alone, against the same bonuses always on, adds +0.006 to +0.011 on each seed.
 |---|---|---|
 | RQ1 · HSTU vs older models and baselines | Yes, HSTU is best | 0.208 vs SASRec 0.178, frequency + recency 0.118, recently played 0.110 |
 | RQ2 · Does time attention matter more for music? | No, more for movies | Without it: −0.008 on Last.fm, −0.022 on MovieLens-1M |
-| RQ3 · Do music-specific additions help? | Not the trained parts; yes, the v2 switch | v1: −0.016 over 3 seeds; time of day adds nothing. v2: +0.023 over 3 seeds |
+| RQ3 · Do music-specific additions help? | Not the trained parts; yes, the v2 switch | v1: −0.016 over 3 seeds; time of day adds nothing. v2: +0.023 over 3 seeds; the neural switch: +0.021 |
 
 HSTU is the best model on music, but it can't see past its last 200 plays. A learned
 repeat-or-explore switch over the full history fixes that, and both replays and new tracks improve.
@@ -240,7 +252,8 @@ repeat-or-explore switch over the full history fixes that, and both replays and 
 
 **Future scope**
 
-- Train the switch inside the network, end to end (`src/switch_net.py` is a first version).
+- Learn the bonus sizes end to end too: the neural switch with them fixed beats HSTU on every
+  seed, but learned freely they over-boost replays; a ranking-aware loss may fix that.
 - Newer data: ListenBrainz dumps (CC0, real timestamps), since LFM-1b and LFM-2b were withdrawn.
 - A gate trained with an explicit signal for new tracks, so it learns when to explore.
 - Content features for unseen tracks, and public deployment on Streamlit Community Cloud.
@@ -281,7 +294,7 @@ data/, logs/  datasets, checkpoints and training logs, never committed
 | Part | Files in `src/` |
 |---|---|
 | Data | `prepare_lastfm.py`, `split_lastfm.py`, `lastfm_data.py`, `dataset_figures.py` |
-| Models | `models.py` (builders), `temporec.py` (TempoRec v1), `repeat_switch.py` (TempoRec v2), `switch_net.py` (the switch as a neural network, experimental) |
+| Models | `models.py` (builders), `temporec.py` (TempoRec v1), `repeat_switch.py` (TempoRec v2), `switch_net.py` (TempoRec v2's switch as a neural network) |
 | Training | `train_movielens.py`, `train_lastfm.py`, `train_temporec.py`, `train_noartist.py` |
 | Evaluation and baselines | `evaluation.py`, `next_track_eval.py`, `next_track.py`, `baselines.py`, `next_track_baselines.py`, `freq_recency.py` |
 | Analyses and tables | `repeat_analysis.py`, `local_time.py`, `plot_repeat.py`, `make_tables.py` |
