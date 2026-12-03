@@ -1,0 +1,44 @@
+{
+  "listens": {
+    "fit": 22561,
+    "early_stopping": 4000,
+    "test": 62733
+  },
+  "best_stop_hr@10": 0.22425,
+  "stop_hr@10_hstu": 0.20475,
+  "epochs_run": 6,
+  "finetune_hstu": false,
+  "fixed_bonus": "results/repeat_switch/hstu_s0/switch.json",
+  "aux_weight": 1.0,
+  "test_auc": {
+    "p_window": 0.7855186098554029,
+    "p_ever": 0.889390453391839
+  },
+  "test": {
+    "hstu": {
+      "hr@10": 0.21301388423955495,
+      "replay_hr@10": 0.23713331793461143,
+      "new_hr@10": 0.1369953673064196
+    },
+    "switch_net": {
+      "hr@10": 0.23676533881689063,
+      "replay_hr@10": 0.2652709825084518,
+      "new_hr@10": 0.1469225678358703,
+      "minus_hstu": {
+        "diff": 0.02375145457733569,
+        "ci95": [
+          0.0201068283763757,
+          0.02743002879109108
+        ]
+      },
+      "minus_repeat_switch": {
+        "diff": 0.001833165957311144,
+        "ci95": [
+          -5.00799597790964e-05,
+          0.00365582743018211
+        ]
+      }
+    }
+  },
+  "minutes": 40.29582496086756
+}
