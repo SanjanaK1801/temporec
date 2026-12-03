@@ -154,9 +154,10 @@ without one, the other two modes still work. Checkpoints are never committed.
 ## Results
 
 All tables are generated from the files in `results/` by `python src/make_tables.py`
-([results/tables.md](results/tables.md) has the full set).
+([results/tables.md](results/tables.md) has the full set), and the figures by
+`python src/plot_results.py` and `python src/plot_repeat.py`.
 
-**Our training reproduces HSTU on MovieLens-1M.** SASRec, HSTU and HSTU-large land within 0.005
+**Our training reproduces HSTU on MovieLens-1M.** SASRec, HSTU and HSTU-large land within about 0.005
 HR@10 of RecTools, and the ranking of models matches the paper. Seeds differ by about ±0.01, so
 smaller gaps aren't meaningful; the genre feature doesn't help.
 
@@ -167,6 +168,8 @@ smaller gaps aren't meaningful; the genre feature doesn't help.
 | HSTU | 0.3253 ± 0.0111 | 0.1875 ± 0.0086 | 0.3097 / 0.1720 | 0.3226 / 0.1880 |
 | HSTU-large | 0.3591 ± 0.0036 | 0.2122 ± 0.0024 | 0.3294 / 0.1893 | 0.3642 / 0.2164 |
 | TempoRec (HSTU + genre) | 0.3216 ± 0.0130 | 0.1857 ± 0.0103 | – | – |
+
+![MovieLens-1M HR@10: ours against the HSTU paper and RecTools](figures/movielens.png)
 
 **HSTU is the best model on music (RQ1).** It leads SASRec on every seed, and it beats frequency
 + recency, a rule tuned on validation, in every listener group: by +0.109 HR@10 for rare repeaters
@@ -179,6 +182,10 @@ and still +0.053 for heavy repeaters.
 | Frequency + recency | 0.1180 | 0.0695 | 0.1555 | 0 (can't find new tracks) |
 | SASRec | 0.1776 ± 0.0022 | 0.0895 ± 0.0011 | 0.2001 | 0.1066 |
 | HSTU | 0.2084 ± 0.0042 | 0.1075 ± 0.0027 | 0.2327 | 0.1319 |
+
+![Last.fm HR@10 on replays and new tracks for every method](figures/lastfm_models.png)
+
+![Test HR@10 of each training seed](figures/lastfm_seeds.png)
 
 **Time gaps help a little; the clock doesn't help at all (RQ2).** Switching off HSTU's time-gap
 attention costs 0.008 HR@10 on Last.fm (−3.6%) and 0.022 on MovieLens-1M (−6.8%), lower on every
@@ -229,6 +236,8 @@ new-track accuracy at 0.072 (`results/switch_net/learned_bonus_s0`).
 
 ![TempoRec v2 on replays and new tracks](figures/repeat_switch.png)
 
+![Gain over HSTU on each seed: TempoRec v2, its switch alone, and the neural switch](figures/temporec_v2_gains.png)
+
 **What the results say about our three questions**
 
 | Question | Answer | Evidence (Last.fm HR@10) |
@@ -274,6 +283,7 @@ retraining anything:
 
 ```bash
 python src/make_tables.py              # prints the tables and writes results/tables.md
+python src/plot_results.py             # evaluation figures into figures/
 ```
 
 ## Repository layout
@@ -297,7 +307,7 @@ data/, logs/  datasets, checkpoints and training logs, never committed
 | Models | `models.py` (builders), `temporec.py` (TempoRec v1), `repeat_switch.py` (TempoRec v2), `switch_net.py` (TempoRec v2's switch as a neural network) |
 | Training | `train_movielens.py`, `train_lastfm.py`, `train_temporec.py`, `train_noartist.py` |
 | Evaluation and baselines | `evaluation.py`, `next_track_eval.py`, `next_track.py`, `baselines.py`, `next_track_baselines.py`, `freq_recency.py` |
-| Analyses and tables | `repeat_analysis.py`, `local_time.py`, `plot_repeat.py`, `make_tables.py` |
+| Analyses and tables | `repeat_analysis.py`, `local_time.py`, `plot_repeat.py`, `plot_results.py`, `make_tables.py` |
 | Utilities | `checkpoint.py` (crash-safe writes), `load_checkpoint.py` (load trained models), `demo.py` (command-line demo) |
 
 Branches: `main` <- `final` <- `interim` <- `tr/*`. All work lands through PRs.

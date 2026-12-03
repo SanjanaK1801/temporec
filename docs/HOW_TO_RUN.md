@@ -118,13 +118,14 @@ done
 
 `results/switch_net/aux_weight_s0` holds the seed-0 runs with `--aux-weight 0.1` and `10`, and `results/switch_net/learned_bonus_s0` the seed-0 run without `--fixed-bonus`.
 
-## 8. Results tables
+## 8. Results tables and figures
 
 ```bash
 python src/make_tables.py
+python src/plot_results.py
 ```
 
-Prints the MovieLens-1M, Last.fm and TempoRec tables from the files in `results/` and writes them to `results/tables.md`.
+`make_tables.py` prints the MovieLens-1M, Last.fm and TempoRec tables from the files in `results/` and writes them to `results/tables.md`. `plot_results.py` draws the evaluation figures from the same files into `figures/`: every Last.fm method on replays and new tracks, the test HR@10 of each training seed, TempoRec v2's and the neural switch's gain over HSTU per seed, and the MovieLens-1M reproduction.
 
 ## 9. Evaluation protocol
 
