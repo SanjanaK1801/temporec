@@ -239,6 +239,8 @@ early-stopping listens. Learning the bonus sizes as well fails: they grow every 
 boosting every old track lowers the next-track loss, and HR@10 falls to 0.184 on seed 0 with
 new-track accuracy at 0.072 (`results/switch_net/learned_bonus_s0`).
 
+![The neural switch per epoch: learned bonus sizes fall below HSTU while the sizes grow; fixed sizes stay above it](figures/switch_net_epochs.png)
+
 ![TempoRec v2 on replays and new tracks](figures/repeat_switch.png)
 
 ![Gain over HSTU on each seed: TempoRec v2, its switch alone, and the neural switch](figures/temporec_v2_gains.png)

@@ -10,6 +10,8 @@ Writes to figures/:
                          TempoRec v2, its switch alone, and the neural switch
   movielens.png          our MovieLens-1M HR@10 (mean and standard deviation over seeds) next to the HSTU
                          paper's and RecTools' published numbers
+  switch_net_epochs.png  the neural switch on HSTU seed 0, per epoch: early-stopping HR@10 with the bonus
+                         sizes learned and with them fixed at TempoRec v2's, and how the learned sizes grow
 """
 import argparse
 import json
@@ -164,6 +166,45 @@ def plot_movielens(results: Path, out: Path) -> None:
     plt.close(fig)
 
 
+def plot_switch_net_epochs(results: Path, out: Path) -> None:
+    runs = results / "switch_net"
+    learned = pd.read_csv(runs / "learned_bonus_s0/epochs.csv")
+    fixed = [("aux_weight_s0/aux0.1", "fixed, aux weight 0.1", LIGHT), ("hstu_s0", "fixed, aux weight 1 (reported)", BLUE),
+             ("aux_weight_s0/aux10", "fixed, aux weight 10", MUTED)]
+    hstu = json.loads((runs / "hstu_s0/summary.json").read_text())["stop_hr@10_hstu"]
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10, 4.4), dpi=200)
+    for path, label, color in fixed:
+        e = pd.read_csv(runs / path / "epochs.csv")
+        left.plot(e["epoch"] + 1, e["stop_hr@10"], color=color, linewidth=2, marker="o", markersize=4, label=label)
+    left.plot(learned["epoch"] + 1, learned["stop_hr@10"], color=ORANGE, linewidth=2, marker="o", markersize=4,
+              label="bonus sizes learned")
+    left.axhline(hstu, color=INK, linestyle="--", linewidth=1)
+    left.text(6, hstu + 0.002, f"HSTU alone {hstu:.3f}", ha="right", fontsize=8.5, color=INK)
+    left.set_xlabel("epoch", color=MUTED)
+    left.set_ylabel("early-stopping HR@10 (validation-period listens)", color=MUTED, fontsize=9)
+    left.set_title("Learned bonus sizes fall below HSTU from epoch 1", fontsize=10.5, color=INK, loc="left")
+    left.legend(frameon=False, fontsize=8, loc="center right")
+    weights = [("w_window", "last-200 bonus", INK, 1.0), ("w_hist_30d", "history, 30-day decay", BLUE, 0.5),
+               ("w_hist_365d", "history, 365-day decay", ORANGE, 0.0), ("w_hist_7d", "history, 7-day decay", LIGHT, 0.0)]
+    for col, label, color, v2 in weights:
+        right.plot(learned["epoch"] + 1, learned[col], color=color, linewidth=2, marker="o", markersize=4, label=label)
+        if v2:
+            right.axhline(v2, color=color, linestyle=":", linewidth=1)
+    right.plot([], [], color=MUTED, linestyle=":", linewidth=1, label="TempoRec v2's sizes (7- and 365-day: 0)")
+    loss = " → ".join(f"{v:.2f}" for v in learned["train_loss"])
+    right.set_title("…while the learned sizes keep growing", fontsize=10.5, color=INK, loc="left")
+    right.set_xlabel(f"epoch (training loss {loss})", color=MUTED)
+    right.set_ylabel("bonus weight", color=MUTED)
+    right.set_ylim(0.2, 2.75)  # headroom for the legend above the lines
+    right.legend(frameon=False, fontsize=8, loc="upper left")
+    for ax in (left, right):
+        style(ax)
+        ax.set_xticks(range(1, 7) if ax is left else range(1, len(learned) + 1))
+    fig.tight_layout()
+    fig.savefig(out)
+    plt.close(fig)
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--results", default="results")
@@ -176,6 +217,8 @@ def main() -> None:
     plot_seeds(rows, out / "lastfm_seeds.png")
     plot_gains(results, out / "temporec_v2_gains.png")
     plot_movielens(results, out / "movielens.png")
+    if (results / "switch_net/learned_bonus_s0/epochs.csv").exists():
+        plot_switch_net_epochs(results, out / "switch_net_epochs.png")
 
 
 if __name__ == "__main__":

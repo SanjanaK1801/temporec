@@ -3,7 +3,7 @@ from pathlib import Path
 
 import plot_results
 
-FIGURES = ["lastfm_models.png", "lastfm_seeds.png", "temporec_v2_gains.png", "movielens.png"]
+FIGURES = ["lastfm_models.png", "lastfm_seeds.png", "temporec_v2_gains.png", "movielens.png", "switch_net_epochs.png"]
 
 
 def test_draws_every_figure_from_the_committed_results(tmp_path, monkeypatch):
