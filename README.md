@@ -128,15 +128,20 @@ bonuses. Usernames and scrobbles are never stored.
 
 ```bash
 mkdir -p demo/checkpoints/hstu
-cp logs/lightning/<hstu run>/version_*/checkpoints/best.ckpt demo/checkpoints/hstu/
-cp results/repeat_switch/hstu_s0/switch.json demo/checkpoints/hstu/   # TempoRec v2, for the HSTU seed copied above
-LASTFM_API_KEY=<key> streamlit run demo/app.py
+curl -L -o demo/checkpoints/hstu/best.ckpt https://github.com/SanjanaK1801/temporec/releases/download/hstu-checkpoints/lastfm_hstu_s0_best.ckpt   # or your own HSTU run's best.ckpt
+cp results/repeat_switch/hstu_s0/switch.json demo/checkpoints/hstu/   # TempoRec v2, for the same HSTU seed
+streamlit run demo/app.py
 ```
 
 ![The demo on a Last.fm 1K test listener: the real next track is ranked 100th by HSTU and 3rd by TempoRec v2](figures/demo_screenshot.png)
 
-A Last.fm API key is free at [last.fm/api/account/create](https://www.last.fm/api/account/create);
-without one, the other two modes still work. Checkpoints are never committed.
+The app opens on test listener `user_000117`, whose real next track HSTU ranks 100th and TempoRec v2
+3rd. The username mode needs a Last.fm API key (`LASTFM_API_KEY`, or paste it in the app); Last.fm now
+limits recent-scrobble requests to keys of Pro subscribers, and the other two modes need no key.
+
+The trained HSTU checkpoints (seeds 0, 1 and 2, about 320 MB each) are not in the repo; they are
+attached to the [hstu-checkpoints release](https://github.com/SanjanaK1801/temporec/releases/tag/hstu-checkpoints),
+with their SHA-256 sums.
 
 ## Evaluation
 

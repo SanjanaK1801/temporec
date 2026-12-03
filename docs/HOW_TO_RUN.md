@@ -88,7 +88,11 @@ Results go to `results/lastfm_temporec.csv` and `results/lastfm_noartist.csv`.
 
 ## 7. TempoRec v2 and the analyses
 
-TempoRec v2 re-ranks a trained HSTU, so it needs the HSTU checkpoints from step 5 and no GPU.
+TempoRec v2 re-ranks a trained HSTU, so it needs the HSTU checkpoints from step 5 and no GPU. To skip training, download the published ones instead and pass them as `--checkpoint`:
+
+```bash
+for s in 0 1 2; do curl -L -o lastfm_hstu_s$s.ckpt https://github.com/SanjanaK1801/temporec/releases/download/hstu-checkpoints/lastfm_hstu_s${s}_best.ckpt; done
+```
 
 ```bash
 for s in 0 1 2; do
