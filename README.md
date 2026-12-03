@@ -130,6 +130,8 @@ cp results/repeat_switch/hstu_s0/switch.json demo/checkpoints/hstu/   # TempoRec
 LASTFM_API_KEY=<key> streamlit run demo/app.py
 ```
 
+![The demo on a Last.fm 1K test listener: the real next track is ranked 100th by HSTU and 3rd by TempoRec v2](figures/demo_screenshot.png)
+
 A Last.fm API key is free at [last.fm/api/account/create](https://www.last.fm/api/account/create);
 without one, the other two modes still work. Checkpoints are never committed.
 
