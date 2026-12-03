@@ -88,7 +88,11 @@ Results go to `results/lastfm_temporec.csv` and `results/lastfm_noartist.csv`.
 
 ## 7. TempoRec v2 and the analyses
 
-TempoRec v2 re-ranks a trained HSTU, so it needs the HSTU checkpoints from step 5 and no GPU.
+TempoRec v2 re-ranks a trained HSTU, so it needs the HSTU checkpoints from step 5 and no GPU. To skip training, download the published ones instead and pass them as `--checkpoint`:
+
+```bash
+for s in 0 1 2; do curl -L -o lastfm_hstu_s$s.ckpt https://github.com/SanjanaK1801/temporec/releases/download/hstu-checkpoints/lastfm_hstu_s${s}_best.ckpt; done
+```
 
 ```bash
 for s in 0 1 2; do
@@ -118,13 +122,14 @@ done
 
 `results/switch_net/aux_weight_s0` holds the seed-0 runs with `--aux-weight 0.1` and `10`, and `results/switch_net/learned_bonus_s0` the seed-0 run without `--fixed-bonus`.
 
-## 8. Results tables
+## 8. Results tables and figures
 
 ```bash
 python src/make_tables.py
+python src/plot_results.py
 ```
 
-Prints the MovieLens-1M, Last.fm and TempoRec tables from the files in `results/` and writes them to `results/tables.md`.
+`make_tables.py` prints the MovieLens-1M, Last.fm and TempoRec tables from the files in `results/` and writes them to `results/tables.md`. `plot_results.py` draws the evaluation figures from the same files into `figures/`: every Last.fm method on replays and new tracks, the test HR@10 of each training seed, TempoRec v2's and the neural switch's gain over HSTU per seed, the neural switch per epoch with learned and with fixed bonus sizes, and the MovieLens-1M reproduction.
 
 ## 9. Evaluation protocol
 
