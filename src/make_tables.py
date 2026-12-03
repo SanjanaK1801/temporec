@@ -82,7 +82,16 @@ def lastfm(results: str) -> str:
     v2 = pd.DataFrame([s["test"]["both"] for _, s in switch_summaries(results)])
     rows.append(["TempoRec v2 (HSTU + switched history bonus)", len(v2), mean_std(v2["hr@10"]), "–",
                  f"{v2['replay_hr@10'].mean():.4f}", f"{v2['new_hr@10'].mean():.4f}"])
+    nets = pd.DataFrame([n["test"]["switch_net"] for _, n in switch_net_summaries(results)])
+    if len(nets):
+        rows.append(["Neural switch (MLP on HSTU's state, bonus sizes fixed)", len(nets), mean_std(nets["hr@10"]), "–",
+                     f"{nets['replay_hr@10'].mean():.4f}", f"{nets['new_hr@10'].mean():.4f}"])
     return table(["Model", "Seeds", "HR@10", "NDCG@10", "HR@10 replays", "HR@10 new"], rows)
+
+
+def switch_net_summaries(results: str) -> list:
+    files = sorted(glob.glob(f"{results}/switch_net/hstu_s*/summary.json"))
+    return [(os.path.basename(os.path.dirname(f)), json.load(open(f))) for f in files]
 
 
 def ci(d: dict) -> str:
@@ -98,6 +107,24 @@ def temporec_v2(results: str) -> str:
                      ci(t["both"]["minus_hstu"]), ci(s["switch_minus_no_switch"]["both"])])
     return table(["HSTU checkpoint", "HSTU", "Bonus, no switch", "TempoRec v2", "Perfect switch",
                   "v2 − HSTU [95% CI]", "Switch alone [95% CI]"], rows)
+
+
+def switch_net(results: str) -> str:
+    rows = []
+    variants = [("learned_bonus_s0", "seed 0, bonus sizes learned"), ("aux_weight_s0/aux0.1", "seed 0, fixed, aux weight 0.1"),
+                ("hstu_s0", "seed 0, fixed, aux weight 1"), ("aux_weight_s0/aux10", "seed 0, fixed, aux weight 10"),
+                ("hstu_s1", "seed 1, fixed, aux weight 1"), ("hstu_s2", "seed 2, fixed, aux weight 1")]
+    for path, name in variants:
+        f = f"{results}/switch_net/{path}/summary.json"
+        if not os.path.exists(f):
+            continue
+        s = json.load(open(f))
+        t = s["test"]["switch_net"]
+        rows.append([name, f"{s['best_stop_hr@10']:.4f}", f"{t['hr@10']:.4f}", f"{t['replay_hr@10']:.4f}",
+                     f"{t['new_hr@10']:.4f}", ci(t["minus_hstu"]),
+                     ci(t["minus_repeat_switch"]) if "minus_repeat_switch" in t else "–"])
+    return table(["Run", "Early-stopping HR@10", "Test HR@10", "Replays", "New", "− HSTU [95% CI]",
+                  "− TempoRec v2 [95% CI]"], rows)
 
 
 def v1_parts(results: str) -> str:
@@ -116,6 +143,7 @@ def main() -> None:
         ("Last.fm 1K next-track prediction (62,733 test listens)", lastfm(args.results)),
         ("TempoRec v2 on each HSTU seed (HR@10; intervals from 2,000 listener bootstrap resamples)",
          temporec_v2(args.results)),
+        ("Neural switch (switch_net.py); the aux weight is chosen by early-stopping HR@10", switch_net(args.results)),
         ("TempoRec v1 components on Last.fm 1K", v1_parts(args.results)),
     ]
     text = "\n\n".join(f"## {title}\n\n{body}" for title, body in sections) + "\n"

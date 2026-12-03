@@ -4,7 +4,7 @@ import torch
 
 from next_track import catalog_ids
 from repeat_switch import DAY, full_history_strength
-from switch_net import SwitchNet, history_topk, standardize
+from switch_net import SwitchNet, fix_bonus, history_topk, standardize
 from test_next_track import toy_seq
 
 
@@ -62,3 +62,10 @@ def test_switch_net_learns_to_boost_a_replayed_track():
 def test_standardize():
     z = standardize(torch.tensor([[1.0, 3.0]]))
     assert z.tolist() == [[-1.0, 1.0]]
+
+
+def test_fix_bonus_sets_and_freezes_the_chosen_weights():
+    net = SwitchNet(n_state=2, n_features=1, n_taus=3, hidden=4)
+    fix_bonus(net, {"l_win": 2.0, "l_hist": 0.25, "tau_s": 365 * 86400})
+    assert net.w_window.item() == 2.0 and not net.w_window.requires_grad
+    assert net.w_hist.tolist() == [0.0, 0.0, 0.25] and not net.w_hist.requires_grad

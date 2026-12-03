@@ -104,7 +104,19 @@ python src/local_time.py       # time of day in each listener's local time
 python src/plot_repeat.py      # figures/repeat_switch.png and figures/hour_of_day.png
 ```
 
-`src/switch_net.py` (`sbatch jobs/switch_net.sbatch <seed>`) trains the same switch as a neural network on the next-track loss; it is not part of the reported results.
+The neural version of the switch (`src/switch_net.py`, results in `results/switch_net/`) needs the same HSTU checkpoints. The reported runs took 30 to 45 minutes each on a MacBook (`--device mps`; on a GPU, `sbatch jobs/switch_net.sbatch <seed> <flags>`):
+
+```bash
+for s in 0 1 2; do
+  CKPT=$(ls logs/lightning/lastfm_hstu_s$s/version_*/checkpoints/best.ckpt | tail -1)
+  python src/switch_net.py --checkpoint $CKPT --seed $s --out results/switch_net/hstu_s$s \
+    --fixed-bonus results/repeat_switch/hstu_s$s/switch.json --aux-weight 1 \
+    --repeat-switch results/repeat_switch/hstu_s$s/per_target.csv.gz \
+    --train-per-user 40 --top-k 512 --batch-size 64 --epochs 10 --patience 2
+done
+```
+
+`results/switch_net/aux_weight_s0` holds the seed-0 runs with `--aux-weight 0.1` and `10`, and `results/switch_net/learned_bonus_s0` the seed-0 run without `--fixed-bonus`.
 
 ## 8. Results tables
 
