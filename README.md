@@ -418,24 +418,3 @@ Branches: `main` <- `interim` <- `tr/*`. All work lands through PRs.
 9. V.-A. Tran, G. Salha-Galvan, B. Sguerra, R. Hennequin, *Transformers Meet ACT-R: Repeat-Aware and Sequential Listening Session Recommendation*, RecSys 2024. [arXiv:2408.16578](https://arxiv.org/abs/2408.16578).
 10. P. Ren, Z. Chen, J. Li, Z. Ren, J. Ma, M. de Rijke, *RepeatNet: A Repeat Aware Neural Recommendation Machine for Session-based Recommendation*, AAAI 2019.
 11. A. Anderson, R. Kumar, A. Tomkins, S. Vassilvitskii, *The Dynamics of Repeat Consumption*, WWW 2014.
-
-## Development log
-
-One issue, branch and PR per sub-task; the Status column is filled in automatically after every
-merge into `interim`. Tracking issue [`[TR-0]`](https://github.com/SanjanaK1801/temporec/issues/1).
-
-<!-- status:start -->
-| ID | Sub-task | What is delivered | Status |
-|---|---|---|---|
-| TR-01 | Repository scaffold and conventions | This repo, pinned environment, README and proposal | Merged 2026-12-02 ([#12](https://github.com/SanjanaK1801/temporec/pull/12)), 3/3 done |
-| TR-02 | Zaratan environment and job scripts | Conda env on Zaratan, GPU check and training job scripts | Merged 2026-12-02 ([#13](https://github.com/SanjanaK1801/temporec/pull/13)), 0/3 done |
-| TR-03 | Last.fm pipeline and time split | Cleaned Last.fm 1K, 80/10/10 time split, dataset statistics and figures | Merged 2026-12-02 ([#14](https://github.com/SanjanaK1801/temporec/pull/14)), 0/6 done |
-| TR-04 | Evaluation module and simple baselines | Shared `evaluate()` (HR, recall, NDCG, coverage at 10), most-popular and recently-played baselines, unit tests | Merged 2026-12-02 ([#15](https://github.com/SanjanaK1801/temporec/pull/15)), 2/2 done |
-| TR-05 | Model builders and per-epoch logging | SASRec, BERT4Rec, HSTU, HSTU-large, TempoRec builders; per-epoch loss logs; early stopping | Merged 2026-12-02 ([#16](https://github.com/SanjanaK1801/temporec/pull/16)), 4/4 done |
-| TR-06 | MovieLens-1M reproduction | SASRec, BERT4Rec, HSTU, HSTU-large, HSTU + genre and HSTU without time attention, 3 seeds, compared with the paper and RecTools numbers | Merged 2026-12-02 ([#17](https://github.com/SanjanaK1801/temporec/pull/17)), 4/4 done |
-| TR-07 | Last.fm training and baselines | Most popular, recently played, SASRec, HSTU and HSTU without time attention on Last.fm, 3 seeds, replays and new tracks | Merged 2026-12-02 ([#18](https://github.com/SanjanaK1801/temporec/pull/18)), 0/4 done |
-| TR-08 | TempoRec v1 on Last.fm | Time embeddings and a repeat-or-explore gate inside HSTU, with ablations | Merged 2026-12-02 ([#19](https://github.com/SanjanaK1801/temporec/pull/19)), 7/7 done |
-| TR-09 | Epoch curves and results tables | Loss-by-epoch figures for every run and the results tables | Merged 2026-12-03 ([#20](https://github.com/SanjanaK1801/temporec/pull/20)) |
-| TR-13 | Live demo app | Streamlit demo of HSTU and TempoRec v2 for a Last.fm username, a new listener or a dataset listener | Merged 2026-12-02 ([#26](https://github.com/SanjanaK1801/temporec/pull/26)) |
-| TR-20 | Repeat analyses and TempoRec v2 | Frequency + recency baseline, replay analysis, TempoRec v2 on 3 HSTU seeds, local time of day | Merged 2026-12-03 ([#34](https://github.com/SanjanaK1801/temporec/pull/34)) |
-<!-- status:end -->
