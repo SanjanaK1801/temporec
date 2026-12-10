@@ -3,7 +3,7 @@
 Testing the HSTU transformer on Last.fm music listening data, and extending it with **TempoRec**.
 
 DATA/MSML 612 Deep Learning final project: Fatima Wasim and Sanjana Reddy.
-Proposal: [docs/proposal.pdf](docs/proposal.pdf).
+Proposal: [docs/proposal.pdf](docs/proposal.pdf). Final report: [docs/TempoRec_Final_Report.pdf](docs/TempoRec_Final_Report.pdf).
 
 **Headline result.** On 62,733 Last.fm test listens ranked against all 500,864 tracks, HSTU reaches
 0.208 HR@10 and TempoRec v2 0.232 (+11%, better on every seed, on replays and on new tracks).
