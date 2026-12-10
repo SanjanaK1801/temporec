@@ -3,6 +3,7 @@ data/
 logs/
 lightning_logs/
 results/debug*.csv
+results/check_*/
 *.ckpt
 demo/checkpoints/
 *.tmp

@@ -5,6 +5,100 @@ Testing the HSTU transformer on Last.fm music listening data, and extending it w
 DATA/MSML 612 Deep Learning final project: Fatima Wasim and Sanjana Reddy.
 Proposal: [docs/proposal.pdf](docs/proposal.pdf).
 
+**Headline result.** On 62,733 Last.fm test listens ranked against all 500,864 tracks, HSTU reaches
+0.208 HR@10 and TempoRec v2 0.232 (+11%, better on every seed, on replays and on new tracks).
+
+## Quick start
+
+Run every command from the repository root, in the `temporec` conda environment. No GPU is needed
+unless you retrain the transformers.
+
+| I want to... | Do steps | Time | Also needs |
+|---|---|---|---|
+| Check the code and rebuild every results table and figure | 1 | about 5 minutes | nothing else |
+| Run the live demo and reproduce TempoRec v2 | 1, 2, 3 | about 30 minutes | about 5 GB of disk and 10 GB of RAM for the data |
+| Retrain every model from scratch | 1, 2, then [docs/HOW_TO_RUN.md](docs/HOW_TO_RUN.md) | several GPU hours | an NVIDIA GPU (we used an A100) |
+
+### Step 1. Install and check
+
+```bash
+git clone https://github.com/SanjanaK1801/temporec.git
+cd temporec
+conda create -n temporec python=3.11 -y
+conda activate temporec
+pip install -r requirements.txt
+
+python -m pytest -q            # expect "100 passed" in about 10 seconds
+python src/make_tables.py      # prints every results table and writes results/tables.md
+python src/plot_results.py     # redraws the evaluation figures into figures/
+```
+
+Every reported run is saved in `results/`, so the last two commands reproduce the tables and
+figures in this README exactly, without data or training.
+
+### Step 2. Download and build the Last.fm data
+
+The datasets are public but not included in the repo (Last.fm 1K is licensed for non-commercial
+research). The download script needs `wget`; on macOS install it first with `brew install wget`.
+
+```bash
+bash scripts/download_data.sh  # Last.fm 1K (670 MB) and MovieLens-1M into data/raw
+
+python src/prepare_lastfm.py \
+  --raw data/raw/lastfm-dataset-1K/userid-timestamp-artid-artname-traid-traname.tsv \
+  --out data/processed_v2/lastfm \
+  --min-item-plays 5 --min-user-events 20 --dedupe-seconds 30 --last-date 2009-06-30
+python src/split_lastfm.py --data data/processed_v2/lastfm --val-frac 0.1 --test-frac 0.1
+```
+
+Cleaning takes about 3 minutes and up to 10 GB of RAM. Expected output: 17,406,337 listens, 983
+users and 528,287 tracks after cleaning, then 13,925,068 / 1,513,590 / 1,269,816 listens in
+train / validation / test.
+
+### Step 3. Run the demo and TempoRec v2 with our trained HSTU
+
+Download the trained HSTU (seed 0, 320 MB) from the
+[hstu-checkpoints release](https://github.com/SanjanaK1801/temporec/releases/tag/hstu-checkpoints)
+and put TempoRec v2's fitted switch next to it:
+
+```bash
+mkdir -p demo/checkpoints/hstu
+curl -L -o demo/checkpoints/hstu/best.ckpt \
+  https://github.com/SanjanaK1801/temporec/releases/download/hstu-checkpoints/lastfm_hstu_s0_best.ckpt
+cp results/repeat_switch/hstu_s0/switch.json demo/checkpoints/hstu/
+
+streamlit run demo/app.py      # open http://localhost:8501
+```
+
+The first launch loads the model for about a minute. The app opens on test listener
+`user_000117`, whose real next track HSTU ranks 100th and TempoRec v2 3rd.
+
+To reproduce TempoRec v2 on this checkpoint (seed 0: HR@10 0.2349 against HSTU's 0.2130), run
+the command below. It scores every validation and test listen with HSTU, fits the switch on
+validation listens and scores the test set once; on a laptop CPU this takes up to about an hour,
+almost all of it HSTU scoring. The last line checks the result against the reported run:
+
+```bash
+python src/repeat_switch.py --checkpoint demo/checkpoints/hstu/best.ckpt --out results/check_v2_s0
+cmp results/check_v2_s0/summary.json results/repeat_switch/hstu_s0/summary.json && echo "identical to the reported run"
+```
+
+### If something goes wrong
+
+- **`pip install` fails on NumPy or pyarrow:** use a fresh Python 3.11 environment. RecTools needs
+  NumPy below 2, so `requirements.txt` caps pyarrow below 26.
+- **`download_data.sh` says `wget: command not found`:** install wget (`brew install wget` on
+  macOS, `sudo apt install wget` on Ubuntu) and run it again.
+- **The demo says the data or a checkpoint is missing:** it reads the data from
+  `data/processed_v2/lastfm` (or the folder in `LASTFM_DATA`) and the model from
+  `demo/checkpoints/hstu/best.ckpt`; do steps 2 and 3 first.
+- **The demo's "Last.fm username" mode fails:** it needs a Last.fm API key (`LASTFM_API_KEY`, or
+  paste it in the app), and Last.fm now limits recent scrobbles to keys of Pro subscribers. The
+  other two modes need no key.
+- **No GPU:** everything except retraining runs on a CPU. For a quick training check on a small
+  sample, run `TEMPOREC_CPU=1 python src/train_lastfm.py --model sasrec --sample-frac 0.02
+  --epochs 1 --results results/debug.csv` (about 3 minutes).
+
 ## Overview
 
 Streaming services pick the next song from a listener's history of (track, artist, timestamp)
@@ -124,14 +218,8 @@ Last.fm 1K test listener (with all of their earlier listens, as in the evaluatio
 next track from the data is shown, marked in each list, with each method's rank of it. For a
 username, "Check against my real plays" hides each of the latest matched plays in turn and ranks it
 from the plays before it. Sidebar controls set the request time (UTC) and scale TempoRec v2's repeat
-bonuses. Usernames and scrobbles are never stored.
-
-```bash
-mkdir -p demo/checkpoints/hstu
-curl -L -o demo/checkpoints/hstu/best.ckpt https://github.com/SanjanaK1801/temporec/releases/download/hstu-checkpoints/lastfm_hstu_s0_best.ckpt   # or your own HSTU run's best.ckpt
-cp results/repeat_switch/hstu_s0/switch.json demo/checkpoints/hstu/   # TempoRec v2, for the same HSTU seed
-streamlit run demo/app.py
-```
+bonuses. Usernames and scrobbles are never stored. To run it, follow [Quick start](#quick-start),
+steps 1 to 3.
 
 ![The demo on a Last.fm 1K test listener: the real next track is ranked 100th by HSTU and 3rd by TempoRec v2](figures/demo_screenshot.png)
 
@@ -274,24 +362,22 @@ repeat-or-explore switch over the full history fixes that, and both replays and 
 - A gate trained with an explicit signal for new tracks, so it learns when to explore.
 - Content features for unseen tracks, and public deployment on Streamlit Community Cloud.
 
-## Setup and reproduction
+## Full reproduction
 
-```bash
-conda create -n temporec python=3.11 -y && conda activate temporec
-pip install -r requirements.txt
-python -m pytest -q
-bash scripts/download_data.sh          # Last.fm 1K and MovieLens-1M into data/raw
-```
+[Quick start](#quick-start) covers installing, rebuilding the tables and figures, building the
+data, the demo and TempoRec v2. [docs/HOW_TO_RUN.md](docs/HOW_TO_RUN.md) lists every remaining
+command in order, with where each result is written:
 
-[docs/HOW_TO_RUN.md](docs/HOW_TO_RUN.md) lists every command in order: building the Last.fm data,
-the MovieLens-1M reproduction, the Last.fm baselines and models, TempoRec v1 and v2, the analyses
-and the results tables. The result files are committed, so the tables can be rebuilt without
-retraining anything:
+| Step in HOW_TO_RUN | What it reproduces | Hardware and time |
+|---|---|---|
+| 4 | MovieLens-1M reproduction, 3 seeds | laptop, 10 to 60 minutes per run |
+| 5 | Last.fm baselines, SASRec and HSTU, 3 seeds | GPU, about 35 minutes per HSTU run on an A100 |
+| 6 | TempoRec v1 and its ablations | GPU, 47 to 82 minutes per run |
+| 7 | TempoRec v2, the neural switch and the analyses | laptop, with the published checkpoints |
+| 8 | Every results table and figure | laptop, seconds |
 
-```bash
-python src/make_tables.py              # prints the tables and writes results/tables.md
-python src/plot_results.py             # evaluation figures into figures/
-```
+Training jobs were run on the Zaratan cluster with the Slurm scripts in `jobs/`; each script runs
+the same Python command shown in HOW_TO_RUN, so they also run directly on any machine with a GPU.
 
 ## Repository layout
 
@@ -317,7 +403,7 @@ data/, logs/  datasets, checkpoints and training logs, never committed
 | Analyses and tables | `repeat_analysis.py`, `local_time.py`, `plot_repeat.py`, `plot_results.py`, `make_tables.py` |
 | Utilities | `checkpoint.py` (crash-safe writes), `load_checkpoint.py` (load trained models), `demo.py` (command-line demo) |
 
-Branches: `main` <- `final` <- `interim` <- `tr/*`. All work lands through PRs.
+Branches: `main` <- `interim` <- `tr/*`. All work lands through PRs.
 
 ## References
 
